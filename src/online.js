@@ -20,7 +20,9 @@ Object.assign(I.en,{stGames:'Matches',stWins:'Wins',stAcc:'Correct answers',stNo
 profAdd:'Add friend',profFriend:'✓ Friend',profRemove:'Remove friend',profClose:'Close',profMale:'Male',profFemale:'Female',profYou:'That is you',profYouTag:'you',frTitle:'My friends',frNone:'No friends yet. Tap a player in the room or in the match and add them.',frHint:'When you open a room, send the code to your friend with the share button below',shareCode:'Share room code',shareText:"Play Waay War with me ⚔️ Room code: "});
 const t=k=>MW.t(k),esc=MW.esc,$=MW.$;
 const CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789',LOBBY_MS=30000;
-let FB=null,code=null,isHost=false,subs=[],timers=[],started=false,seatList=null,turnId=0,present={},curPlayers={};
+let FB=null,code=null,isHost=false,subs=[],timers=[],started=false,seatList=null,present={},curPlayers={};
+// Turn ids must not restart at 1 in a new host, or they collide with the id the others last answered.
+let turnId=Date.now()%1000000000;
 let connOn=false,sayNow=()=>{},presOn=false,restoring=false,lastMeta=null,roomSeats=null,roomN=1,lobbyBots=false,hostT0=0,hostWait=0,hostTick=null;
 let chatDone=false,chatOn=false,unread=0,lastSend=0,chatBox=null;
 const nm=()=>(localStorage.getItem('wy_name')||'').trim().slice(0,20);
@@ -185,19 +187,22 @@ async function quickMatch(name){
   if(!await connect())return;
   screen(`<h1>⚡ ${t('qkBtn')}</h1><div class="msg">${t('qkFind')}</div>`);
   try{
+    let free=null,stale=false;
     for(const c of QKS){
       let meta=null,pl=null;
       try{meta=await FB.get('rooms/'+c+'/meta')}catch(e){meta=null}
-      if(!meta)return createQuick(c,name,false);
+      if(!meta){if(!free){free=c;stale=false}continue}
       if(meta.status==='lobby'&&meta.quick){
         const age=FB.now()-(meta.t0||0);
         try{pl=await FB.get('rooms/'+c+'/players')}catch(e){pl=null}
         const n=Object.keys(pl||{}).length;
         if(age<QKSTALE&&n<4)return join(name,c);
-        if(age>=QKSTALE)return createQuick(c,name,true);
+        if(age>=QKSTALE&&!free){free=c;stale=true}
       }
     }
-    return createQuick(QKS[Math.floor(WYR()*QKS.length)],name,true);
+    // Only an empty or abandoned slot may be taken over: a slot that holds a running match is never touched.
+    if(free)return createQuick(free,name,stale);
+    return showMain(t('qkSlow'));
   }catch(e){console.error(e);showMain(t('err'))}
 }
 async function createQuick(c,name,replace){
@@ -305,6 +310,7 @@ function startMatch(){
 }
 function beginClient(m){
   started=true;
+  for(const k in SEENLEFT)delete SEENLEFT[k];
   const sts=Array.from(m.seats||[]);
   if(!sts.some(s=>s.uid===FB.uid)){clearAll();leaveRoom();return showMain(t('full'))}
   clearAll();
