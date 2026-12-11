@@ -96,6 +96,10 @@ const contShade={};REG.forEach((r,i)=>{contShade[r.cont]=(contShade[r.cont]||0);
 const CONT_IDS={};REG.forEach((r,i)=>(CONT_IDS[r.cont]=CONT_IDS[r.cont]||[]).push(i));
 let lang=localStorage.getItem('wy_lang')||'ar',S=null,cfg={bots:2,level:'medium'},zoomPct=(window.innerWidth>=700?100:220);
 let NET=null,myUid='me',seats=[],gen=0,busy=false,pending=null,handled=0,PICKMS=25000,LASTSNAP=null;
+// How long the host waits for a remote player's answer. The client's own timer is QTIME, the 'time'
+// lifeline adds 10 s, ask() pauses 600 ms before replying, and the answer still has to cross the
+// network: a shorter deadline scores a correct answer wrong.
+const ANSWER_MS=QTIME*1000+20000;
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bq=q=>(window.MWAuth&&MWAuth.badge)?MWAuth.badge(q):'';
 const kind=p=>{const q=seats[p];if(q.type==='bot')return'bot';if(q.uid===myUid)return'local';return NET&&NET.present(q.uid)?'remote':'bot'};
@@ -133,7 +137,7 @@ function heroHTML(){
     HERO_SVG='<svg class="hm" viewBox="0 12 360 150" aria-hidden="true">'+RELIEF+WORLD.regions.filter(r=>r.id!=='antarctica').map(r=>'<path fill="'+(own[r.id]||'none')+'" d="'+r.path+'"/>').join('')+'</svg>'}
   return '<div class="hero">'+HERO_SVG+'<div class="plate">'+esc(t('title'))+'</div><svg class="cmp" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#fff8e6" stroke="#1b1209" stroke-width="2.5"/><path d="M24 4 L28 24 L24 44 L20 24Z" fill="#c8321f" stroke="#1b1209" stroke-width="1.5"/><path d="M4 24 L24 20 L44 24 L24 28Z" fill="#1b1209"/><circle cx="24" cy="24" r="3" fill="#f2b632" stroke="#1b1209"/></svg><div class="tag">WAAY WAR</div></div>'}
 function menu(){
-  gen++;PV=null;FXL=[];NET=null;busy=false;pending=null;myUid='me';document.body.classList.remove('ingame');try{window.MWSound&&MWSound.mood('calm')}catch(e){}lang=localStorage.getItem('wy_lang')||'ar';setLang(lang);if(window.MWOnline&&MWOnline.close)MWOnline.close();
+  gen++;QCARD=null;PV=null;FXL=[];NET=null;busy=false;pending=null;myUid='me';document.body.classList.remove('ingame');try{window.MWSound&&MWSound.mood('calm')}catch(e){}lang=localStorage.getItem('wy_lang')||'ar';setLang(lang);if(window.MWOnline&&MWOnline.close)MWOnline.close();
   const b=n=>`<button class="${cfg.bots===n?'on':'sec'}" data-b="${n}">${n}</button>`;
   const l=k=>`<button class="${cfg.level===k?'on':'sec'}" data-l="${k}">${t(k)}</button>`;
   $.innerHTML=`${heroHTML()}<div class="card"><div>${t('bots')}</div><div class="row">${b(1)}${b(2)}${b(3)}</div>
@@ -201,6 +205,7 @@ function draw(extra='',onPick=null){
   document.body.classList.add('ingame');
   $.innerHTML=`<div class="board"><div class="bar bphase"><b>${ph}</b><span class="zoom"><button class="sec" id="lv">${t('leave')}</button>${t('zoom')}<button class="sec" data-z="-1">−</button><button class="sec" data-z="1">+</button></span></div><div class="bar bscore">${sc}</div>
   <div class="mapwrap" dir="ltr"><svg viewBox="0 0 ${WORLD.w} ${WORLD.h}" ${shk||''} style="width:${zoomPct}%">${RELIEF}${base}${top}${labels}${fxm}</svg></div><div class="chips bchips">${sel.length?sel.map(i=>`<button class="sec" data-i="${i}">${rn(i)}</button>`).join(''):''}</div><div class="msg bmsg">${esc(S.msg||'')}</div><div id="ex" class="bex">${extra}</div></div>`;
+  if(QCARD&&!document.contains(QCARD)){const ex=document.getElementById('ex');if(ex)ex.appendChild(QCARD)}
   const w=document.querySelector('.mapwrap');
   w.scrollLeft=sl!==null?sl:Math.max(0,w.scrollWidth*.56-w.clientWidth/2);
   $.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{zoomPct=Math.max(100,Math.min(500,zoomPct+(+b.dataset.z)*80));draw(extra,onPick)});
@@ -240,6 +245,7 @@ function reportQ(q,ans){
   }catch(e){}
 }
 // q has .answer for local/host play; without it (client side) returns the chosen index only.
+let QCARD=null;   // the question card on screen, so a redraw does not wipe an open question
 function ask(q,ll,used){
   const ANS=q.answer!=null?q.answer:(q.x?q.x.a:null);
   return new Promise(res=>{
@@ -247,7 +253,7 @@ function ask(q,ll,used){
     m.style.setProperty('--cc',CATC[q.category]||'#e0b04a');
     const lifeH=ll?`<div class="lifes">${LIFE.map(([k,ic])=>`<button class="life" data-l="${k}" title="${esc(t('L_'+k+'D'))}"${ll[k]>0?'':' disabled'}><b>${ic}</b>${t('L_'+k)}<i>${ll[k]}</i></button>`).join('')}</div>`:'';
     m.innerHTML=`<div class="cat">${CATI[q.category]||''} ${t('cats')[q.category]}</div><div class="tbar"><i></i></div><div class="tnum"></div>${lifeH}<p>${esc(q.q)}</p>${q.img&&/^(data:image\/|https:\/\/flagcdn\.com\/)/.test(q.img)?`<img class="flagimg" src="${q.img}" alt="">`:''}${q.options.map((o,i)=>`<button class="opt" data-o="${i}"><span class="lt">${LET[lang][i]}</span><span class="tx">${esc(o)}</span></button>`).join('')}<button class="rep" type="button" id="repq">${t('rep')}</button>`;
-    document.getElementById('ex').appendChild(m);
+    document.getElementById('ex').appendChild(m);QCARD=m;
     const rq=m.querySelector('#repq');if(rq)rq.onclick=e=>{e.preventDefault();e.stopPropagation();reportQ(q,ANS)};
     const fim=m.querySelector('.flagimg');if(fim&&q.fc)fim.onerror=()=>{const d=document.createElement('div');d.className='flagemo';d.textContent=flagEmo(q.fc);fim.replaceWith(d)};
     const all=m.querySelectorAll('.opt'),bar=m.querySelector('.tbar i'),num=m.querySelector('.tnum');
@@ -255,7 +261,7 @@ function ask(q,ll,used){
     const tick=()=>{const left=Math.max(0,end-Date.now());const sc2=Math.ceil(left/1000);if(!done&&left>0&&left<5000&&sc2!==lastSec){lastSec=sc2;SND('tick')}bar.style.width=(left/total*100)+'%';bar.classList.toggle('low',left<5000);num.textContent=Math.ceil(left/1000)+' '+t('sec');if(left<=0&&!done)finish(-1)};
     const timer=setInterval(tick,100);tick();
     async function finish(i){
-      if(done)return;done=true;clearInterval(timer);all.forEach(x=>x.disabled=true);
+      if(done)return;done=true;QCARD=null;clearInterval(timer);all.forEach(x=>x.disabled=true);
       if(q.answer==null){if(i>=0)all[i].classList.add('sel');else num.textContent=t('timeUp');await sleep(600);res(i);return}
       SND(i===q.answer?'right':'wrong');
       if(i>=0)all[i].classList.add(i===q.answer?'right':'wrong');else num.textContent=t('timeUp');
@@ -322,7 +328,7 @@ async function answerFor(p,msg){
   for(let tries=0;;tries++){
     const strip={category:q.category,q:q.q,options:q.options};if(q.img)strip.img=q.img;
     strip.x={h:WYS([0,1,2,3].filter(j=>j!==q.answer)).slice(0,2),a:q.answer};
-    r=await NET.request(uid,{type:'q',q:strip},QTIME*1000+12500);
+    r=await NET.request(uid,{type:'q',q:strip},ANSWER_MS);
     if(r&&r.s===1&&L.skip>0&&tries<3){L.skip--;q=pickQ(LV);continue}
     if(r&&r.s===2&&L.same>0&&tries<3){L.same--;q=pickQ(LV,q.category);continue}
     break}
@@ -453,12 +459,12 @@ async function loop(resume){
 }
 // ---- online hooks (online.js calls these) ----
 function hostGame(sts,net,level,resume){
-  gen++;PV=null;FXL=[];NET=net;myUid=net.uid;seats=sts;if(level)cfg.level=level;busy=false;pending=null;lastPub='';
+  gen++;QCARD=null;PV=null;FXL=[];NET=net;myUid=net.uid;seats=sts;if(level)cfg.level=level;busy=false;pending=null;lastPub='';
   S={g:gen,np:seats.length,acc:LEVELS[cfg.level],owner:Array(N).fill(-1),hp:Array(N).fill(1),cap:Array(N).fill(false),msg:'',round:0,phase:1,deck:null,ok:null};
   return loop(resume||null);
 }
 function clientGame(sts,net){
-  gen++;PV=null;FXL=[];NET=net;myUid=net.uid;seats=sts;busy=false;pending=null;handled=0;
+  gen++;QCARD=null;PV=null;FXL=[];NET=net;myUid=net.uid;seats=sts;busy=false;pending=null;handled=0;
   S={g:gen,np:seats.length,acc:.5,owner:Array(N).fill(-1),hp:Array(N).fill(1),cap:Array(N).fill(false),msg:'',round:0,phase:1,ok:null,cl:{skip:1,half:1,ans:1,time:1,same:1}};
   draw();
 }
