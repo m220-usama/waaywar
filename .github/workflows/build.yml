@@ -41,6 +41,8 @@ jobs:
           echo "$VERSION" | grep -Eq '^[vV][0-9]+(\.[0-9]+)*$' || { echo "bad version"; exit 1; }
           echo "window.WY_TAG='$VERSION';" > src/build-tag.js
       - run: npx cap sync android
+      - name: Keep the app light (no forced dark)
+        run: python3 tools/force_light.py
       - name: Version code from the tag
         env:
           VERSION: ${{ inputs.version }}
