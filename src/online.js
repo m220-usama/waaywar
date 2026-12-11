@@ -21,6 +21,7 @@ profAdd:'Add friend',profFriend:'✓ Friend',profRemove:'Remove friend',profClos
 const t=k=>MW.t(k),esc=MW.esc,$=MW.$;
 const CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789',LOBBY_MS=30000;
 let FB=null,code=null,isHost=false,subs=[],timers=[],started=false,seatList=null,turnId=0,present={},curPlayers={};
+let connOn=false,sayNow=()=>{},presOn=false,restoring=false,lastMeta=null,roomSeats=null,roomN=1,lobbyBots=false,hostT0=0,hostWait=0,hostTick=null;
 let chatDone=false,chatOn=false,unread=0,lastSend=0,chatBox=null;
 const nm=()=>(localStorage.getItem('wy_name')||'').trim().slice(0,20);
 const MK='wy_match';
@@ -79,15 +80,51 @@ function sub(p,cb,lim){const u=FB.on(p,cb,lim);subs.push(u);return u}
 function presence(){
   if(!FB||!code)return;
   const me=()=>curPlayers[FB.uid]||present[FB.uid]||{};
-  const say=()=>{if(!FB||!code||goneMe)return;const m=me();
+  sayNow=()=>{if(!FB||!code||goneMe)return;const m=me();
     const p=prof();
     setPlayer(FB.uid,{name:clean(m.name||nm())||'?',j:m.j||FB.now(),g:p.g||null,c:p.c||null,a:p.a||null,st:mystats()}).catch(()=>{});
-    FB.dropOnDisconnect(P('players/'+FB.uid));};
-  FB.on('.info/connected',v=>{if(v===true)say()});
+    FB.dropOnDisconnect(P('players/'+FB.uid));
+    if(isHost)restoreRoom();};
+  if(!presOn){presOn=true;FB.on('.info/connected',v=>{connOn=v===true;if(!connOn){hostT0=0;return}sayNow()})}
+  if(connOn)sayNow();
+}
+// The room belongs to the host: when its socket comes back, put back whatever the drop took with it
+// (its own seat, the meta the others read) so the match carries on instead of reading "the host left".
+async function restoreRoom(){
+  if(!isHost||!FB||!code||restoring)return;
+  restoring=true;
+  try{
+    const m=await FB.get(P('meta'));
+    if(!m){const st={host:FB.uid,status:started?'play':'lobby',lang:MW.getLang(),level:MW.getCfg().level,t0:FB.now()};
+      if(started){st.seats=roomSeats;st.n=roomN||1}else st.bots=!!lobbyBots;
+      await FB.set(P('meta'),st);}
+    if(started&&MW.isActive&&MW.isActive()&&MW.republish)MW.republish();
+  }catch(e){}
+  restoring=false;
+}
+// The host's seat record goes away the moment its socket drops and comes back when it reconnects, so the
+// others wait before they call it gone: a locked screen or a bad network is not the host leaving.
+const HOST_WAIT=120000,ROOM_WAIT=15000;
+function hostSeen(){return !!(lastMeta&&lastMeta.host&&present[lastMeta.host])}
+function hostWatch(){
+  if(isHost||!FB||!code){if(hostTick){clearInterval(hostTick);hostTick=null}hostT0=0;return}
+  if(hostSeen()||!connOn){hostT0=0;if(hostTick){clearInterval(hostTick);hostTick=null}return}
+  if(!hostT0){hostT0=Date.now();hostWait=lastMeta?HOST_WAIT:ROOM_WAIT}
+  if(Date.now()-hostT0>=hostWait){const f=hostTick;hostTick=null;hostT0=0;if(f)clearInterval(f);hostGone();return}
+  if(!hostTick)hostTick=setInterval(hostWatch,5000);
+}
+function hostGone(){
+  if(isHost||!code)return;
+  const live=MW.isActive&&MW.isActive();
+  if(hostTick){clearInterval(hostTick);hostTick=null}hostT0=0;
+  clearAll();code=null;lastMeta=null;hideChat();clearMatch();
+  if(live){const d=document.getElementById('ag');if(!d){alert(MW.isFinal&&MW.isFinal()?t('ended'):t('hostLeft'));MW.leaveGame()}}
+  else showMain(t('hostLeft'));
 }
 function clearAll(){subs.forEach(u=>{try{u()}catch(e){}});subs=[];timers.forEach(clearInterval);timers=[]}
 function leaveRoom(){
   const c=code,h=isHost;starting=false;clearAll();
+  if(hostTick){clearInterval(hostTick);hostTick=null}hostT0=0;lastMeta=null;roomSeats=null;roomN=1;restoring=false;
   if(h&&code)pubDel();
   if(FB&&c){try{h?FB.remove('rooms/'+c):FB.remove('rooms/'+c+'/players/'+FB.uid)}catch(e){}}
   code=null;isHost=false;started=false;seatList=null;present={};curPlayers={};hideChat();clearMatch();
@@ -138,7 +175,7 @@ async function create(name,bots){
     await FB.set(P('meta'),{host:FB.uid,status:'lobby',bots:!!bots,lang:MW.getLang(),level:MW.getCfg().level,t0:FB.now()});
     const p=prof();
     await setPlayer(FB.uid,{name,j:FB.now(),g:p.g||null,c:p.c||null,a:p.a||null,st:mystats()});
-    FB.dropOnDisconnect(P());
+    lobbyBots=!!bots;roomSeats=null;roomN=1;
     lobby(name);
     pubOK=true;pubSet();
   }catch(e){console.error(e);code=null;showMain(t('err'))}
@@ -170,7 +207,7 @@ async function createQuick(c,name,replace){
     await FB.set(P('meta'),{host:FB.uid,status:'lobby',bots:false,quick:true,lang:MW.getLang(),level:MW.getCfg().level,t0:FB.now()});
     const p=prof();
     await setPlayer(FB.uid,{name:clean(name||nm())||'?',j:FB.now(),g:p.g||null,c:p.c||null,a:p.a||null,st:mystats()});
-    FB.dropOnDisconnect(P());
+    roomSeats=null;roomN=1;
     lobby(name||nm(),null,true);
   }catch(e){console.error(e);code=null;showMain(t('err'))}
 }
@@ -181,6 +218,7 @@ async function join(name,c){
     if(!meta)return showMain(t('noRoom'));
     if(meta.status!=='lobby')return showMain(t('started'));
     const pl=await FB.get('rooms/'+c+'/players')||{};
+    if(!pl[meta.host])return showMain(t('noRoom'));
     if(Object.keys(pl).length>=4)return showMain(t('full'));
     code=c;isHost=false;started=false;
     MW.setLang(meta.lang==='en'?'en':'ar',true);
@@ -207,7 +245,8 @@ function lobby(myName,meta,quick){
   presence();
   sub(P('players'),v=>{curPlayers=v||{};present=curPlayers;if(!started){render();if(isHost)pubSet()}checkFull()},0);
   sub(P('meta'),m=>{
-    if(!m){if(code&&!isHost&&!started){clearAll();code=null;hideChat();showMain(t('hostLeft'))}return}
+    lastMeta=m||null;
+    if(!m){hostWatch();return}
     if(!isHost&&m.status==='play'&&!started){beginClient(m)}
   });
   showChat();
@@ -231,7 +270,7 @@ function net(){
     matchEnd:()=>{if(!isHost||!code||chatDone)return;chatDone=true;try{FB.remove(P('chat')).catch(()=>{})}catch(e){}},
     rematch:sts=>{if(!isHost||!code)return;
       chatDone=false;
-      FB.get(P('meta')).then(m=>{if(!m)return;const n=(m.n||0)+1;
+      FB.get(P('meta')).then(m=>{if(!m)return;const n=(m.n||0)+1;roomN=n;
         FB.set(P('meta'),Object.assign({},m,{status:'play',n,seats:sts})).then(()=>{
           MW.setLang(m.lang==='en'?'en':'ar',true);
           MW.hostGame(sts,net(),m.level).then(()=>{});
@@ -251,7 +290,7 @@ function startMatch(){
     let sts=humans.slice();
     if(m.bots){while(sts.length<4)sts.push({type:'bot',g:WYR()<.5?'m':'f',a:(window.MWAuth&&MWAuth.bots)?MWAuth.bots(sts.length,0)[sts.length-1]:0})}
     else if(sts.length<2)return;
-    started=true;clearAll();
+    started=true;clearAll();roomSeats=sts;lobbyBots=!!m.bots;
     if(isHost)pubDel();
     present=curPlayers;
     sub(P('players'),v=>{present=v||{}});
@@ -275,13 +314,14 @@ function beginClient(m){
   presence();
   MW.clientGame(sts,n);
   saveMatch(code);
-  sub(P('players'),v=>{present=v||{};seatGone(v)});
+  sub(P('players'),v=>{present=v||{};seatGone(v);hostWatch()});
   sub(P('state'),s=>MW.onState(s));
   sub(P('turn'),v=>MW.onTurn(v));
   let mn=m.n||1;
   sub(P('meta'),mm=>{
-    if(!mm&&code){clearAll();code=null;hideChat();if(MW.isActive()){const done=document.getElementById('ag');if(!done){alert(MW.isFinal&&MW.isFinal()?t('ended'):t('hostLeft'));MW.leaveGame()}}return}
-    if(mm&&mm.status==='play'&&mm.host===FB.uid&&!isHost){takeOver(mm);return}
+    lastMeta=mm||null;
+    if(!mm){hostWatch();return}
+    if(mm.status==='play'&&mm.host===FB.uid&&!isHost){takeOver(mm);return}
     if(mm&&mm.status==='play'&&(mm.n||1)!==mn){mn=mm.n||1;MW.clientGame(Array.from(mm.seats||[]),net())}
   });
   showChat();
@@ -304,10 +344,10 @@ async function resume(){
     presence();
     MW.clientGame(sts,n);
     saveMatch(code);
-    sub(P('players'),v=>{present=v||{};seatGone(v)});
+    sub(P('players'),v=>{present=v||{};seatGone(v);hostWatch()});
     sub(P('state'),s=>MW.onState(s));
     sub(P('turn'),v=>MW.onTurn(v));
-    sub(P('meta'),mm=>{if(!mm&&code){clearAll();code=null;clearMatch();hideChat();if(MW.isActive()){const done=document.getElementById('ag');if(!done){alert(MW.isFinal&&MW.isFinal()?t('ended'):t('hostLeft'));MW.leaveGame()}}return}if(mm&&mm.status==='play'&&mm.host===FB.uid&&!isHost)takeOver(mm)});
+    sub(P('meta'),mm=>{lastMeta=mm||null;if(!mm){hostWatch();return}if(mm.status==='play'&&mm.host===FB.uid&&!isHost)takeOver(mm)});
     showChat();
   }catch(e){showMain(t('err'))}
 }
