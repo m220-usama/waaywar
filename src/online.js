@@ -28,6 +28,9 @@ let chatDone=false,chatOn=false,unread=0,lastSend=0,chatBox=null;
 const nm=()=>(localStorage.getItem('wy_name')||'').trim().slice(0,20);
 const MK='wy_match';
 const savedMatch=()=>{try{const m=JSON.parse(localStorage.getItem(MK)||'null');return m&&m.code?m:null}catch(e){return null}};
+// a link like ?room=ABCD4 fills the join field, so a shared room is one tap away
+const URLROOM=(()=>{try{const m=/[?&]room=([A-Za-z0-9]{2,8})/.exec(location.search||'');return m?m[1].toUpperCase():''}catch(e){return''}})();
+const roomUrl=c=>'https://m220-usama.github.io/waaywar/?room='+encodeURIComponent(String(c||'').toUpperCase());
 const saveMatch=c=>{try{localStorage.setItem(MK,JSON.stringify({code:c,t:Date.now()}))}catch(e){}};
 const clearMatch=()=>{try{localStorage.removeItem(MK)}catch(e){}};
 const PUBT=10*60*1000;
@@ -131,7 +134,7 @@ function leaveRoom(){
   if(FB&&c){try{h?FB.remove('rooms/'+c):FB.remove('rooms/'+c+'/players/'+FB.uid)}catch(e){}}
   code=null;isHost=false;started=false;seatList=null;present={};curPlayers={};hideChat();clearMatch();
 }
-function screen(html){$.innerHTML=html}
+function screen(html){$.innerHTML=(window.MW&&MW.backHTML?MW.backHTML():'')+html;if(window.MW&&MW.wireBack)MW.wireBack(()=>{leaveRoom();MW.menu()})}
 function menuBtn(){const b=document.getElementById('bk');if(b)b.onclick=()=>{leaveRoom();MW.menu()}}
 function showMain(msg){
   clearAll();
@@ -141,7 +144,7 @@ function showMain(msg){
   ${savedMatch()?`<button class="sec" id="rs">${t('resume')}</button>`:''}
   <button id="qk">⚡ ${t('qkBtn')}</button>
   <button id="cr">${t('create')}</button>
-  <div style="margin-top:10px">${t('code')}</div><input id="cd" maxlength="5" autocapitalize="characters" style="text-transform:uppercase"><button class="sec" id="jn">${t('join')}</button></div>
+  <div style="margin-top:10px">${t('code')}</div><input id="cd" maxlength="5" autocapitalize="characters" style="text-transform:uppercase" value="${esc(URLROOM)}"><button class="sec" id="jn">${t('join')}</button></div>
   <div class="card"><div style="font-weight:700">👥 ${t('frTitle')}</div><div id="frL">${friendsHTML()}</div></div>
   <div class="card"><div style="font-weight:700">${t('pubTitle')}</div><div id="pubL"><div class="cat">${t('pubLoad')}</div></div><button class="sec" id="pubR">${t('pubRefresh')}</button></div>
   <div class="msg">${esc(msg||'')}</div><div class="cat" style="text-align:center">${t('langNote')}</div><button class="sec" id="bk">${t('back')}</button>`);
@@ -405,9 +408,10 @@ function profileCard(uid){
   };
 }
 function shareRoom(){
-  const txt=t('shareText')+code+' · https://m220-usama.github.io/waaywar/';
-  try{if(navigator.share){navigator.share({text:txt}).catch(()=>{});return}}catch(e){}
-  try{navigator.clipboard.writeText(txt)}catch(e){}
+  const txt=t('shareText')+code+' · '+roomUrl(code);
+  try{if(navigator.share){navigator.share({title:t('title'),text:txt}).catch(()=>{});return}}catch(e){}
+  try{const w=window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank','noopener');if(w)return}catch(e){}
+  try{navigator.clipboard.writeText(txt);const b=document.getElementById('shc');if(b)b.textContent='✓'}catch(e){}
 }
 function friendsHTML(){
   const fm=friendMap(),ids=Object.keys(fm).sort((a,b)=>(fm[b].t||0)-(fm[a].t||0));
@@ -496,5 +500,5 @@ function sendChat(){
   const me=curPlayers[FB.uid]||present[FB.uid];
   FB.push(P('chat'),{uid:FB.uid,name:clean((me&&me.name)||nm())||'?',text:txt,t:FB.now()}).catch(()=>{});
 }
-window.MWOnline={open:()=>showMain(),close:()=>{if(code)leaveRoom();else hideChat()},profile:uid=>profileCard(uid),friends:()=>friendMap(),_dbg:()=>({code,isHost,started})};
+window.MWOnline={open:()=>showMain(),close:()=>{if(code)leaveRoom();else hideChat()},profile:uid=>profileCard(uid),friends:()=>friendMap(),_dbg:()=>({code,isHost,started}),_share:()=>shareRoom()};
 })();
