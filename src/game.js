@@ -100,6 +100,8 @@ let NET=null,myUid='me',seats=[],gen=0,busy=false,pending=null,handled=0,PICKMS=
 // lifeline adds 10 s, ask() pauses 600 ms before replying, and the answer still has to cross the
 // network: a shorter deadline scores a correct answer wrong.
 const ANSWER_MS=QTIME*1000+20000;
+// Same idea for a region pick: the client's own pick timer is PICKMS, and the pick still has to travel.
+const PICK_WAIT=PICKMS+10000;
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bq=q=>(window.MWAuth&&MWAuth.badge)?MWAuth.badge(q):'';
 const kind=p=>{const q=seats[p];if(q.type==='bot')return'bot';if(q.uid===myUid)return'local';return NET&&NET.present(q.uid)?'remote':'bot'};
@@ -334,7 +336,9 @@ async function answerFor(p,msg){
     break}
   if(!r||r.s===1)return false;
   let ok=r.c===q.answer;
-  (Array.isArray(r.u)?r.u:[]).forEach(k=>{if(k==='half'||k==='ans'||k==='time'){if(L[k]>0)L[k]--;else ok=false}});
+  // The client owns its lifeline buttons; if its copy is one snapshot ahead of ours, take the
+  // count down to zero but never throw away an answer that was right.
+  (Array.isArray(r.u)?r.u:[]).forEach(k=>{if(k==='half'||k==='ans'||k==='time'){if(L[k]>0)L[k]--;else L[k]=0}});
   return ok;
 }
 function lifeOf(uid){S.hll=S.hll||{};return S.hll[uid]=S.hll[uid]||{skip:1,half:1,ans:1,time:1,same:1}}
@@ -345,7 +349,7 @@ async function pickFor(p,ids,hintKey,skip){
   S.msg=turnMsg(p,t(hintKey));
   if(k==='local')return choose(ids,t(hintKey),skip);
   draw();
-  const r=await NET.request(seats[p].uid,{type:'pick',ids,skip:!!skip,hint:hintKey},PICKMS+3500);
+  const r=await NET.request(seats[p].uid,{type:'pick',ids,skip:!!skip,hint:hintKey},PICK_WAIT);
   const c=r&&typeof r.c==='number'?r.c:null;
   if(c!==null&&ids.includes(c))return c;
   if(c===-1&&skip)return -1;
@@ -459,6 +463,7 @@ async function loop(resume){
 }
 // ---- online hooks (online.js calls these) ----
 function hostGame(sts,net,level,resume){
+  for(const k in WAITED)delete WAITED[k];
   gen++;QCARD=null;PV=null;FXL=[];NET=net;myUid=net.uid;seats=sts;if(level)cfg.level=level;busy=false;pending=null;lastPub='';
   S={g:gen,np:seats.length,acc:LEVELS[cfg.level],owner:Array(N).fill(-1),hp:Array(N).fill(1),cap:Array(N).fill(false),msg:'',round:0,phase:1,deck:null,ok:null};
   return loop(resume||null);
