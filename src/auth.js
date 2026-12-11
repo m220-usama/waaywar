@@ -184,17 +184,18 @@ async function fbApi(){
 // --- screens ---
 function entry(){
   style();
-  app().innerHTML=`<div class="au"><div class="au-hero"><div class="au-logo">⚔️</div><h1 style="margin:6px 0">${esc(t('title'))}</h1><div class="au-sub">${t('au_welcome')}</div></div>
+  app().innerHTML=`${(entered()&&window.MW&&MW.backHTML)?MW.backHTML():''}<div class="au"><div class="au-hero"><div class="au-logo">⚔️</div><h1 style="margin:6px 0">${esc(t('title'))}</h1><div class="au-sub">${t('au_welcome')}</div></div>
   <button id="aug">${t('au_guest')}</button>
   <button class="sec" id="aus">${t('au_signin')}</button>
   <div class="au-note">${t('au_guestNote')}</div></div>`;
   document.getElementById('aug').onclick=()=>{setEntered();MW.menu()};
+  if(entered()&&window.MW&&MW.wireBack)MW.wireBack(()=>MW.menu());
   document.getElementById('aus').onclick=()=>form('in');
 }
 function form(mode,msg){
   style();
   const up=mode==='up';
-  app().innerHTML=`<h1>${up?t('au_new'):t('au_signin')}</h1><div class="card au">
+  app().innerHTML=`${(window.MW&&MW.backHTML)?MW.backHTML():''}<h1>${up?t('au_new'):t('au_signin')}</h1><div class="card au">
   ${up?`<div>${t('au_name')}</div><input id="auN" maxlength="20" autocomplete="nickname" value="${esc(nm())}">`:''}
   <div>${t('au_email')}</div><input id="auE" type="email" inputmode="email" autocomplete="email" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div>${t('au_pass')}</div><input id="auP" type="password" dir="ltr" autocomplete="${up?'new-password':'current-password'}">
@@ -204,7 +205,9 @@ function form(mode,msg){
   <button class="sec" id="auT">${up?t('au_have'):t('au_new')}</button></div>
   <button class="sec" id="auB">${t('au_back')}</button>`;
   const val=id=>{const e=document.getElementById(id);return e?(e.value||''):''};
-  document.getElementById('auB').onclick=()=>{if(entered())MW.menu();else entry()};
+  const auBack=()=>{if(entered())MW.menu();else entry()};
+  document.getElementById('auB').onclick=auBack;
+  if(window.MW&&MW.wireBack)MW.wireBack(auBack);
   document.getElementById('auT').onclick=()=>form(up?'in':'up');
   const go=document.getElementById('auGo');
   go.onclick=async()=>{
@@ -453,7 +456,7 @@ function profileScreen(msg){
   const p=prof();
   const render=()=>{
     const a=acct(),list=countries(),fu=flagUrl(p.c);
-    app().innerHTML=`<h1>${t('au_profile')}</h1><div class="card au">
+    app().innerHTML=`${(window.MW&&MW.backHTML)?MW.backHTML():''}<h1>${t('au_profile')}</h1><div class="card au">
     <div>${t('au_name')}</div><input id="pfN" maxlength="20" autocomplete="nickname" value="${esc(nm())}">
     <div>${t('au_gender')}</div><div class="row"><button id="pgM" class="${p.g==='m'?'on':'sec'}">♂ ${t('au_male')}</button><button id="pgF" class="${p.g==='f'?'on':'sec'}">♀ ${t('au_female')}</button></div>
     <div style="margin-top:10px">${t('au_country')}</div>
@@ -476,6 +479,7 @@ function profileScreen(msg){
     document.getElementById('pfC').onchange=e=>{p.c=e.target.value||'';const el=document.getElementById('pfF');const u=flagUrl(p.c);if(el)el.innerHTML=u?`<img class="flg" src="${u}" alt="">`:''};
     document.getElementById('pfA').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;p.a=+b.dataset.a;document.querySelectorAll('#pfA button').forEach(x=>x.className=(x===b?'on':''))};
     document.getElementById('pfB').onclick=()=>MW.menu();
+    if(window.MW&&MW.wireBack)MW.wireBack(()=>MW.menu());
     document.getElementById('pfR').onclick=()=>{if(confirm(t('m8_sure'))){try{if(window.MW&&MW.resetStats)MW.resetStats();else localStorage.removeItem('wy_stats')}catch(e){}profileScreen(t('au_saved'))}};
     const o=document.getElementById('pfO');
     if(o)o.onclick=()=>{if(confirm(t('au_logoutSure')))out()};
