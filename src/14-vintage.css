@@ -1,0 +1,103 @@
+/* وعي vintage atlas skin (v2.1)
+   Parchment surfaces, engraved map, gold rules, serif display type.
+   Every component rule is prefixed with `body` so it wins over the styles the
+   scripts inject into <head> at runtime. No layout or flow changes. */
+
+@font-face{font-family:'Amiri';src:url('data/amiri-bold-ar.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap;
+  unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+200C-200E,U+2010-2011,U+204F,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:'Amiri';src:url('data/amiri-bold-latin.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap;
+  unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
+
+:root{--gold:#b8892b;--goldL:#e8c86e;--ink2:#3a2a16;--paper:#efe0bd;--paperD:#e2cfa4}
+
+/* ---- page: laid paper ---- */
+body{background:radial-gradient(120% 80% at 50% -10%,#f7ecd2 0%,#eadbb8 45%,#d9c49a 100%) fixed}
+body::before{opacity:.5}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:repeating-linear-gradient(0deg,#8a5a1208 0 2px,transparent 2px 4px),radial-gradient(120% 90% at 50% 40%,transparent 55%,#6b4a1222 100%)}
+
+/* ---- display type ---- */
+body h1,body h2,body .plate,body .tag,body #mwsp b,body .trophy{font-family:'Amiri',"Noto Naskh Arabic","Traditional Arabic",'Times New Roman',serif}
+body h1{background:linear-gradient(#fdf4dd,#efdcb4);color:#4a3312;-webkit-text-fill-color:#4a3312;
+  border:3px solid var(--ink);box-shadow:5px 5px 0 var(--ink),inset 0 0 0 2px #b8892b66;border-radius:6px;
+  position:relative;font-size:30px;letter-spacing:0}
+body h1::before,body h1::after{content:'';position:absolute;top:50%;width:9px;height:9px;margin-top:-5px;
+  background:var(--gold);border:2px solid var(--ink);border-radius:50%}
+body h1::before{inset-inline-start:-6px}body h1::after{inset-inline-end:-6px}
+
+/* ---- cards: double rule and gold corner ticks ---- */
+body .card{position:relative;background:linear-gradient(#fffaeb,#f6ead0);
+  border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink),inset 0 0 0 2px #b8892b55,inset 0 0 22px #8a5a1212;border-radius:12px}
+body .card::before,body .card::after{content:'';position:absolute;width:12px;height:12px;pointer-events:none;border:2px solid var(--gold);opacity:.9}
+body .card::before{top:3px;inset-inline-start:3px;border-width:2px 0 0 2px}
+body .card::after{bottom:3px;inset-inline-end:3px;border-width:0 2px 2px 0}
+
+/* ---- board frame and engraved map ---- */
+body .mapwrap{background:radial-gradient(circle at 50% 45%,#c6cfb8 0%,#b0bcaa 62%,#9aa89a 100%);
+  border:3px solid var(--ink);box-shadow:5px 5px 0 var(--ink),inset 0 0 26px #23301f33}
+body .mapbox{position:relative;line-height:0}
+body .mapbox>.deco{display:block;width:100%;height:auto}
+body .mapbox>.live{position:absolute;inset:0;width:100%;height:100%}
+.deco .sea{fill:url(#wysea)}
+.deco .gr{stroke:#3f4a3d;stroke-width:.12;opacity:.35}
+.deco .rh{stroke:#3f4a3d;stroke-width:.1;opacity:.2}
+.deco .fr1{fill:none;stroke:#4a3312;stroke-width:.7;opacity:.85}
+.deco .fr2{fill:none;stroke:#b8892b;stroke-width:.35}
+.deco .rose{fill:none;stroke:#4a3312;stroke-width:.25;opacity:.8}
+.deco .rosef{fill:#4a3312;opacity:.55}
+.deco .roset{fill:#b8892b;stroke:#4a3312;stroke-width:.2;opacity:.92}
+/* the play map: parchment land, a wash of owner colour, one engraved coastline on top */
+body .live .land{fill:#e9dab8}
+body .live .coast{fill:none;stroke:#fbf3dd;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round;opacity:.95}
+body .live .edge{fill:none;stroke:#3a2a16;stroke-width:.16;stroke-linejoin:round;opacity:.9}
+body .live .ownedge{fill:none;stroke:#2c1f10;stroke-width:.26;stroke-linejoin:round;opacity:.95}
+body .live .sel{stroke:#8a5a12;stroke-width:.5;stroke-dasharray:1.2 .8;stroke-opacity:.85}
+body .live .capmark{fill:#8a3a2a;stroke:#3a2a16;stroke-width:.12;opacity:.9}
+.deco .hatch{fill:url(#wyhatch);opacity:.3}
+.deco .gr{opacity:.34}
+.deco .rh{opacity:.2}
+body .lbl{font-family:'Amiri',"Times New Roman",serif;font-size:4.5px;fill:#1b1206;stroke:#fbf3dd;stroke-width:.14px;letter-spacing:.04px;font-weight:700;paint-order:stroke}
+@media (min-width:900px){
+  body .mapwrap .mapbox{width:auto;height:100%}
+  body .mapbox>.deco{width:auto;height:100%}
+  body .mapbox>.live{width:100%;height:100%}
+}
+
+/* ---- score plaques and round pill ---- */
+body .pill{border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink),inset 0 0 0 1px #fff6;border-radius:6px;font-weight:700;letter-spacing:0}
+body .pill.lead{box-shadow:2px 2px 0 var(--ink),0 0 0 2px var(--goldL),0 0 12px #b8892b88}
+body .rpill{border:2px solid var(--ink);background:linear-gradient(#fdf4dd,#e9d6ab);color:#4a3312;box-shadow:2px 2px 0 var(--ink)}
+
+/* ---- question card ---- */
+body .qcard{border:2px solid var(--ink);border-top:7px solid var(--cc,#b8892b);
+  box-shadow:4px 4px 0 var(--ink),inset 0 0 0 2px #b8892b55}
+body .qcard p{font-family:'Amiri',"Times New Roman",serif;font-size:19px;line-height:1.55;color:#33240f}
+body .qcard .cat{font-weight:700;letter-spacing:.3px;color:#6b4a12;opacity:1}
+body .opt{font-weight:700}
+body .lifes button.life{background:linear-gradient(#f6e7c4,#e4cfa4);color:#3a2a16;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+body .lifes button.life i{background:#8a3a2a;color:#fff3d4;border:2px solid var(--ink)}
+body .lifes button.life:disabled{opacity:.45}
+body .tbar{border:2px solid var(--ink);background:#e3d2ac;height:12px}
+body .tbar i{background:linear-gradient(#c49a3a,#8a6418)}
+body .tbar i.low{background:linear-gradient(#c0392b,#8f2418)}
+body .ansline{background:#eef3dc;border:2px solid #4d6b34;color:#2c3d1c}
+
+/* ---- menu hero: the 1630 Hondius world map, public domain ---- */
+body .hero{position:relative;border:3px solid var(--ink);box-shadow:5px 5px 0 var(--ink);border-radius:10px;overflow:hidden;
+  background:linear-gradient(#efe0bd,#e2cfa4);min-height:176px;padding:12px 12px 10px}
+body .hero::before{content:'';position:absolute;inset:0;background:url('data/hondius-1630.webp') center 38%/cover no-repeat;
+  filter:sepia(.12) saturate(.92) brightness(1.22) contrast(.9);opacity:1}
+body .hero::after{content:'';position:absolute;inset:0;background:linear-gradient(#f9efd71a,#e9d6ab55 62%,#d9c294cc)}
+body .hero>*{position:relative;z-index:2}
+body .hero .plate{background:linear-gradient(#c8321f,#a8281a);border:3px solid var(--ink);border-radius:8px;
+  box-shadow:4px 4px 0 var(--ink);color:#fff3d4;font-size:34px;padding:2px 26px 6px;width:fit-content;margin:6px auto 4px;text-align:center}
+body .hero .tag{color:#4a3312;background:#f7ecd2cc;border:2px solid var(--ink);border-radius:20px;
+  letter-spacing:4px;font-size:12px;text-align:center;font-weight:700;width:fit-content;margin:2px auto 0;padding:1px 12px}
+body .hero .cmp{display:block;margin:0 auto 2px;width:42px;height:42px;opacity:.95;filter:drop-shadow(0 1px 0 #fff8)}
+body .hero .hm{display:none}
+
+/* ---- settings panel keeps the parchment tone ---- */
+body #mwsp{border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink),inset 0 0 0 2px #b8892b55}
+
+/* ---- motion: nothing here animates layout ---- */
+@media (prefers-reduced-motion: reduce){body .hero,body .card,body .qcard{animation:none!important}}
