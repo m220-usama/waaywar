@@ -139,17 +139,21 @@ function heroHTML(){
     HERO_SVG='<svg class="hm" viewBox="0 12 360 150" aria-hidden="true">'+RELIEF+WORLD.regions.filter(r=>r.id!=='antarctica').map(r=>'<path fill="'+(own[r.id]||'none')+'" d="'+r.path+'"/>').join('')+'</svg>'}
   return '<div class="hero">'+HERO_SVG+'<div class="plate">'+esc(t('title'))+'</div><svg class="cmp" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#fff8e6" stroke="#1b1209" stroke-width="2.5"/><path d="M24 4 L28 24 L24 44 L20 24Z" fill="#c8321f" stroke="#1b1209" stroke-width="1.5"/><path d="M4 24 L24 20 L44 24 L24 28Z" fill="#1b1209"/><circle cx="24" cy="24" r="3" fill="#f2b632" stroke="#1b1209"/></svg><div class="tag">WAAY WAR</div></div>'}
 function menu(){
-  gen++;QCARD=null;PV=null;FXL=[];NET=null;busy=false;pending=null;myUid='me';document.body.classList.remove('ingame');try{window.MWSound&&MWSound.mood('calm')}catch(e){}lang=localStorage.getItem('wy_lang')||'ar';setLang(lang);if(window.MWOnline&&MWOnline.close)MWOnline.close();
+  gen++;QCARD=null;PV=null;FXL=[];NET=null;busy=false;pending=null;myUid='me';document.body.classList.remove('ingame','myturn');try{window.MWSound&&MWSound.mood('calm')}catch(e){}lang=localStorage.getItem('wy_lang')||'ar';setLang(lang);if(window.MWOnline&&MWOnline.close)MWOnline.close();
   const b=n=>`<button class="${cfg.bots===n?'on':'sec'}" data-b="${n}">${n}</button>`;
   const l=k=>`<button class="${cfg.level===k?'on':'sec'}" data-l="${k}">${t(k)}</button>`;
   $.innerHTML=`${heroHTML()}<div class="card"><div>${t('bots')}</div><div class="row">${b(1)}${b(2)}${b(3)}</div>
   <div style="margin-top:10px">${t('level')}</div><div class="row">${l('easy')}${l('medium')}${l('hard')}</div><div style="font-size:12px;opacity:.75;margin-top:6px">${t('m8_lvHint')}</div></div>
-  <button id="go">${t('start')}</button><div class="row"><button id="on" class="sec">${t('online')}</button><button class="sec" id="dl">${t('m8_daily')}</button></div>${window.MWAuth?MWAuth.menuHTML():''}`;
+  <button id="go">${t('start')}</button><div class="row"><button id="on" class="sec">${t('online')}</button><button class="sec" id="dl">${t('m8_daily')}</button></div><div class="row"><button class="sec" id="st">${t('m8_stats')}</button><button class="sec" id="tr">${t('tr_btn')}</button></div>${window.MWAuth?MWAuth.menuHTML():''}`;
   $.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{cfg.bots=+x.dataset.b;menu()});
   $.querySelectorAll('[data-l]').forEach(x=>x.onclick=()=>{cfg.level=x.dataset.l;menu()});
   document.getElementById('go').onclick=()=>start();
   document.getElementById('on').onclick=openOnline;
   document.getElementById('dl').onclick=dailyPlay;
+  document.getElementById('st').onclick=statsScreen;
+  document.getElementById('tr').onclick=trainScreen;
+  // a shared room link opens the online screen once, with the code already in the join field
+  if(!ROOMSEEN&&/[?&]room=[A-Za-z0-9]{2,8}/.test(location.search||'')){ROOMSEEN=1;setTimeout(openOnline,60)}
   if(window.MWAuth)MWAuth.wireMenu();
 }
 function openOnline(){
@@ -189,6 +193,7 @@ function draw(extra='',onPick=null){
   let fxm='',shk='';
   if(!nofx){
     for(const f of FXL){const el=((nowT-f.t)/1000).toFixed(2),r=REG[f.i],d=`style="animation-delay:-${el}s"`,red=f.k==='hit'?' red':'';
+      if(f.k==='claim'||f.k==='cap'||f.k==='hit')fxm+=`<path class="flash${red}" d="${r.path}" ${d}/>`;
       fxm+=`<circle class="ring${red}" cx="${r.cx}" cy="${r.cy}" r="2.5" ${d}/>`;
       if(f.k==='claim'||f.k==='cap')fxm+=`<text class="plus" x="${r.cx}" y="${r.cy-2}" ${d}>${f.k==='claim'?'+1':'⚔'}</text>`;
       for(let k=0;k<6;k++){const a=k*Math.PI/3+f.i;fxm+=`<circle class="pt${red}" cx="${r.cx}" cy="${r.cy}" r=".7" style="--dx:${(Math.cos(a)*6).toFixed(1)}px;--dy:${(Math.sin(a)*6).toFixed(1)}px;animation-delay:-${el}s"/>`}
@@ -202,16 +207,24 @@ function draw(extra='',onPick=null){
   const pick=i=>S.owner[i]>=0?`fill="${COLORS[S.owner[i]]}"`:'fill="#f2b632" fill-opacity=".45"';
   const top=sel.map(i=>`<path class="sel" data-i="${i}" d="${REG[i].path}" ${pick(i)}/><circle class="hit" data-i="${i}" cx="${REG[i].cx}" cy="${REG[i].cy}" r="5"/>`).join('');
   const labels=REG.map((r,i)=>`<text class="lbl" x="${r.cx}" y="${r.cy}">${S.cap[i]?'🏰':''}${rs(i)}${S.hp[i]>1?' ♥♥':''}</text>`).join('');
-  const sc=[...Array(S.np).keys()].map(p=>`<span class="pill${NET?' tap':''}" data-p="${p}" style="background:${COLORS[p]}">${bq(seats[p])}${esc(name(p))}: ${score(p)}</span>`).join('');
-  const ph=S.phase===1?t('phase1'):S.phase===2?t('phase2'):t('phase3')+' · '+t('round')+' '+S.round+'/'+WAR_ROUNDS;
+  // scores: the leader wears a crown, and a pill pops when its number goes up
+  const scv=[...Array(S.np).keys()].map(p=>score(p));
+  const prev=S.psc||[];
+  const mx=scv.length?Math.max(...scv):0;
+  const lead=mx>0?scv.indexOf(mx):-1;
+  const sc=[...Array(S.np).keys()].map(p=>`<span class="pill${NET?' tap':''}${p===lead?' lead':''}${prev[p]!=null&&scv[p]>prev[p]?' bump':''}" data-p="${p}" style="background:${COLORS[p]}">${p===lead?'\ud83d\udc51 ':''}${bq(seats[p])}${esc(name(p))}: ${scv[p]}</span>`).join('');
+  S.psc=scv.slice();
+  const ph=S.phase===1?t('phase1'):S.phase===2?t('phase2'):t('phase3');
+  const rp=S.phase===3?`<span class="rpill">${t('round')} ${Math.min(S.round,WAR_ROUNDS)}/${WAR_ROUNDS}</span>`:'';
   document.body.classList.add('ingame');
-  $.innerHTML=`<div class="board"><div class="bar bphase"><b>${ph}</b><span class="zoom"><button class="sec" id="lv">${t('leave')}</button>${t('zoom')}<button class="sec" data-z="-1">−</button><button class="sec" data-z="1">+</button></span></div><div class="bar bscore">${sc}</div>
+  $.innerHTML=`<div class="board"><div class="bar bphase">${backHTML()}<b>${ph}</b><span class="zoom"><button class="sec" id="lv">${t('leave')}</button>${t('zoom')}<button class="sec" data-z="-1">−</button><button class="sec" data-z="1">+</button></span></div><div class="bar bscore">${rp}${sc}</div>
   <div class="mapwrap" dir="ltr"><svg viewBox="0 0 ${WORLD.w} ${WORLD.h}" ${shk||''} style="width:${zoomPct}%">${RELIEF}${base}${top}${labels}${fxm}</svg></div><div class="chips bchips">${sel.length?sel.map(i=>`<button class="sec" data-i="${i}">${rn(i)}</button>`).join(''):''}</div><div class="msg bmsg">${esc(S.msg||'')}</div><div id="ex" class="bex">${extra}</div></div>`;
   if(QCARD&&!document.contains(QCARD)){const ex=document.getElementById('ex');if(ex)ex.appendChild(QCARD)}
   const w=document.querySelector('.mapwrap');
   w.scrollLeft=sl!==null?sl:Math.max(0,w.scrollWidth*.56-w.clientWidth/2);
   $.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{zoomPct=Math.max(100,Math.min(500,zoomPct+(+b.dataset.z)*80));draw(extra,onPick)});
-  const lv=document.getElementById('lv');if(lv)lv.onclick=()=>{if(confirm(t('leaveQ')+'\n'+(NET?t('leaveQOn'):t('leaveQOff'))))leaveGame()};
+  const doLeave=()=>{if(confirm(t('leaveQ')+'\n'+(NET?t('leaveQOn'):t('leaveQOff'))))leaveGame()};
+  const lv=document.getElementById('lv');if(lv)lv.onclick=doLeave;wireBack(doLeave);
   if(NET)$.querySelectorAll('.bscore [data-p]').forEach(e=>e.onclick=()=>{const s=seats[+e.dataset.p];if(s&&s.uid&&s.uid!==myUid&&window.MWOnline&&MWOnline.profile)MWOnline.profile(s.uid)});
   if(onPick)$.querySelectorAll('[data-i]').forEach(e=>e.onclick=()=>onPick(+e.dataset.i));
   if(S.phase>=2)chkContinent();
@@ -221,8 +234,9 @@ function leaveGame(){const n=NET;gen++;NET=null;quitTo(n,menu)}
 // choose a region (or skip). Online: times out to a random pick (or skip).
 const choose=(ids,hint,skip)=>new Promise(res=>{
   S.ok=ids;let done=false,tm=null;
-  const fin=i=>{if(done)return;done=true;clearTimeout(tm);S.ok=null;if(i>=0)SND('sel');res(i)};
+  const fin=i=>{if(done)return;done=true;clearTimeout(tm);S.ok=null;document.body.classList.remove('myturn');if(i>=0)SND('sel');res(i)};
   draw((hint?`<div class="card">${esc(hint)}</div>`:'')+(skip?`<button class="sec" id="sk">${t('skip')}</button>`:''),fin);
+  document.body.classList.add('myturn');
   const sk=document.getElementById('sk');if(sk)sk.onclick=()=>fin(-1);
   if(NET)tm=setTimeout(()=>fin(skip?-1:ids[Math.floor(WYR()*ids.length)]),PICKMS);
 });
@@ -256,6 +270,7 @@ function ask(q,ll,used){
     const lifeH=ll?`<div class="lifes">${LIFE.map(([k,ic])=>`<button class="life" data-l="${k}" title="${esc(t('L_'+k+'D'))}"${ll[k]>0?'':' disabled'}><b>${ic}</b>${t('L_'+k)}<i>${ll[k]}</i></button>`).join('')}</div>`:'';
     m.innerHTML=`<div class="cat">${CATI[q.category]||''} ${t('cats')[q.category]}</div><div class="tbar"><i></i></div><div class="tnum"></div>${lifeH}<p>${esc(q.q)}</p>${q.img&&/^(data:image\/|https:\/\/flagcdn\.com\/)/.test(q.img)?`<img class="flagimg" src="${q.img}" alt="">`:''}${q.options.map((o,i)=>`<button class="opt" data-o="${i}"><span class="lt">${LET[lang][i]}</span><span class="tx">${esc(o)}</span></button>`).join('')}<button class="rep" type="button" id="repq">${t('rep')}</button>`;
     document.getElementById('ex').appendChild(m);QCARD=m;
+    document.body.classList.add('myturn');
     const rq=m.querySelector('#repq');if(rq)rq.onclick=e=>{e.preventDefault();e.stopPropagation();reportQ(q,ANS)};
     const fim=m.querySelector('.flagimg');if(fim&&q.fc)fim.onerror=()=>{const d=document.createElement('div');d.className='flagemo';d.textContent=flagEmo(q.fc);fim.replaceWith(d)};
     const all=m.querySelectorAll('.opt'),bar=m.querySelector('.tbar i'),num=m.querySelector('.tnum');
@@ -263,12 +278,20 @@ function ask(q,ll,used){
     const tick=()=>{const left=Math.max(0,end-Date.now());const sc2=Math.ceil(left/1000);if(!done&&left>0&&left<5000&&sc2!==lastSec){lastSec=sc2;SND('tick')}bar.style.width=(left/total*100)+'%';bar.classList.toggle('low',left<5000);num.textContent=Math.ceil(left/1000)+' '+t('sec');if(left<=0&&!done)finish(-1)};
     const timer=setInterval(tick,100);tick();
     async function finish(i){
-      if(done)return;done=true;QCARD=null;clearInterval(timer);all.forEach(x=>x.disabled=true);
+      if(done)return;done=true;QCARD=null;clearInterval(timer);all.forEach(x=>x.disabled=true);document.body.classList.remove('myturn');
       if(q.answer==null){if(i>=0)all[i].classList.add('sel');else num.textContent=t('timeUp');await sleep(600);res(i);return}
       SND(i===q.answer?'right':'wrong');
+      if(i!==q.answer)m.classList.add('bad');
       if(i>=0)all[i].classList.add(i===q.answer?'right':'wrong');else num.textContent=t('timeUp');
       all[q.answer].classList.add('right');
-      await sleep(i>=0?900:1400);res(i)}
+      // say the right answer in words; the explanation line only appears when the question data carries one
+      if(i!==q.answer){
+        const why=q.why||q.exp||q.explain;
+        const d=document.createElement('div');d.className='ansline';
+        d.textContent='\u2714 '+t('ansWas')+' '+q.options[q.answer]+(why?' \u2014 '+why:'');
+        m.appendChild(d);try{m.scrollIntoView({block:'nearest'})}catch(e){}
+      }
+      await sleep(i===q.answer?900:1600);res(i)}
     all.forEach(b=>b.onclick=()=>finish(+b.dataset.o));
     if(ll)m.querySelectorAll('.life').forEach(b=>b.onclick=async()=>{
       const k=b.dataset.l;if(done||!(ll[k]>0)||ANS==null)return;
@@ -393,11 +416,16 @@ async function attackTurn(p){
 }
 const alive=()=>[...Array(S.np).keys()].filter(p=>count(p)>0);
 const over=()=>alive().length<=1||!alive().some(p=>kind(p)!=='bot');
+// a short banner between rounds so the end of a round registers
+function roundBeat(n){
+  try{if(!document.body.classList.contains('nofx')){const d=document.createElement('div');d.className='rbeat';d.textContent=t('roundEnd')+' '+n;document.body.appendChild(d);setTimeout(()=>d.remove(),1200)}}catch(e){}
+  return sleep(650);
+}
 function finalHTML(){
   const sc=[...Array(S.np).keys()].map(p=>[p,score(p),count(p),bonusOf(p)]).sort((a,b)=>b[1]-a[1]);
   const rows=sc.map(([p,s,c,b])=>`<div class="bar"><span class="pill" style="background:${COLORS[p]}">${bq(seats[p])}${esc(name(p))}</span><span>${c} ${t('regions')}${b?` + ${b}× ${t('bonus')} (+${b*BONUS})`:''} = <b>${s}</b> ${t('pts')}</span></div>`).join('');
   const rmH=(!NET||(NET&&NET.host))?`<button id="rm">${t('rm')}</button>`:`<div class="cat" style="text-align:center;margin:6px 0">${t('waitR')}</div>`;
-  return `<div class="card"><div class="trophy">🏆</div><h2 style="text-align:center">${t('win')}: ${bq(seats[sc[0][0]])}${esc(name(sc[0][0]))}</h2>${rows}</div>${rmH}<button class="sec" id="ag">${t('mm')}</button>`;
+  return `<div class="card finalcard"><div class="trophy">🏆</div><h2 style="text-align:center">${t('win')}: ${bq(seats[sc[0][0]])}${esc(name(sc[0][0]))}</h2>${rows}</div>${rmH}<button class="sec" id="ag">${t('mm')}</button>`;
 }
 function finalFx(){
   document.body.classList.remove('ingame');if(S.fxDone)return;S.fxDone=true;
@@ -457,6 +485,7 @@ async function loop(resume){
       if(count(p)>0){const bot=kind(p)==='bot';await attackTurn(p);draw();await sleep(bot?900:600)}
     }
     if(over())break;
+    if(S.round<WAR_ROUNDS)await roundBeat(S.round);
   }
   showFinal();
   }catch(e){if(e!=='abort')console.error(e)}
@@ -501,14 +530,14 @@ async function onTurn(turn){
 
 
 // ---- stats + daily challenge (v0.8) ----
-Object.assign(I18N.ar,{m8_lvHint:'المستوى بيحدد صعوبة الأسئلة وقوة الكمبيوتر',m8_daily:'📅 تحدي اليوم',m8_stats:'📊 إحصائياتي',m8_dTitle:'تحدي اليوم',m8_back:'رجوع',m8_q:'سؤال',m8_score:'نتيجتك',m8_streak:'أيام متتالية',m8_share:'شارك نتيجتك',m8_copied:'تم النسخ',m8_done:'لعبت تحدي النهارده. تعالى بكرة لتحدي جديد',m8_wait:'جاري تحميل الأسئلة... جرّب كمان لحظة',m8_games:'مباريات',m8_wins:'انتصارات',m8_acc:'الإجابات الصح',m8_best:'أطول سلسلة أيام',m8_cat:'حسب القسم',m8_reset:'مسح الإحصائيات',m8_sure:'متأكد إنك عايز تمسح الإحصائيات؟',m8_none:'لسه مفيش بيانات. العب مباراة أو تحدي اليوم'});
-Object.assign(I18N.en,{m8_lvHint:'The level sets question difficulty and how strong the bots are',m8_daily:'📅 Daily challenge',m8_stats:'📊 My stats',m8_dTitle:'Daily challenge',m8_back:'Back',m8_q:'Question',m8_score:'Your score',m8_streak:'day streak',m8_share:'Share your result',m8_copied:'Copied',m8_done:"You played today's challenge. Come back tomorrow for a new one",m8_wait:'Loading questions... try again in a moment',m8_games:'Games',m8_wins:'Wins',m8_acc:'Correct answers',m8_best:'Best day streak',m8_cat:'By category',m8_reset:'Reset stats',m8_sure:'Reset all your stats?',m8_none:'No data yet. Play a match or the daily challenge'});
-const emptyStats=()=>({games:0,wins:0,q:0,right:0,cat:{},daily:null,best:0});
+Object.assign(I18N.ar,{m8_ws:'سلسلة انتصارات حالية',m8_wbest:'أطول سلسلة انتصارات',m8_strong:'أقوى قسم',m8_lvHint:'المستوى بيحدد صعوبة الأسئلة وقوة الكمبيوتر',m8_daily:'📅 تحدي اليوم',m8_stats:'📊 إحصائياتي',m8_dTitle:'تحدي اليوم',m8_back:'رجوع',m8_q:'سؤال',m8_score:'نتيجتك',m8_streak:'أيام متتالية',m8_share:'شارك نتيجتك',m8_copied:'تم النسخ',m8_done:'لعبت تحدي النهارده. تعالى بكرة لتحدي جديد',m8_wait:'جاري تحميل الأسئلة... جرّب كمان لحظة',m8_games:'مباريات',m8_wins:'انتصارات',m8_acc:'الإجابات الصح',m8_best:'أطول سلسلة أيام',m8_cat:'حسب القسم',m8_reset:'مسح الإحصائيات',m8_sure:'متأكد إنك عايز تمسح الإحصائيات؟',m8_none:'لسه مفيش بيانات. العب مباراة أو تحدي اليوم'});
+Object.assign(I18N.en,{m8_ws:'Current win streak',m8_wbest:'Best win streak',m8_strong:'Strongest category',m8_lvHint:'The level sets question difficulty and how strong the bots are',m8_daily:'📅 Daily challenge',m8_stats:'📊 My stats',m8_dTitle:'Daily challenge',m8_back:'Back',m8_q:'Question',m8_score:'Your score',m8_streak:'day streak',m8_share:'Share your result',m8_copied:'Copied',m8_done:"You played today's challenge. Come back tomorrow for a new one",m8_wait:'Loading questions... try again in a moment',m8_games:'Games',m8_wins:'Wins',m8_acc:'Correct answers',m8_best:'Best day streak',m8_cat:'By category',m8_reset:'Reset stats',m8_sure:'Reset all your stats?',m8_none:'No data yet. Play a match or the daily challenge'});
+const emptyStats=()=>({games:0,wins:0,q:0,right:0,cat:{},daily:null,best:0,ws:0,wbest:0});
 function getStats(){try{return Object.assign(emptyStats(),JSON.parse(localStorage.getItem('wy_stats')||'{}'))}catch(e){return emptyStats()}}
 function saveStats(s){try{localStorage.setItem('wy_stats',JSON.stringify(s))}catch(e){}try{if(window.MWAuth&&MWAuth.save)MWAuth.save(s)}catch(e){}}
 function resetStats(){const s=emptyStats();s.rs=Date.now();saveStats(s);try{if(window.MWAuth&&MWAuth.flush)MWAuth.flush()}catch(e){}return s}
 function rec(cat,ok){const s=getStats();s.q++;if(ok)s.right++;const c=s.cat[cat]=s.cat[cat]||[0,0];c[1]++;if(ok)c[0]++;s.run=ok?(s.run||0)+1:0;saveStats(s);if(s.run>=10)unlock('streak10');if(s.q>=100)unlock('q100')}
-function recGame(win){const s=getStats();s.games++;if(win)s.wins++;saveStats(s);if(win&&s.wins===1)unlock('firstWin')}
+function recGame(win){const s=getStats();s.games++;if(win){s.wins++;s.ws=(s.ws||0)+1;if(s.ws>(s.wbest||0))s.wbest=s.ws}else s.ws=0;saveStats(s);if(win&&s.wins===1)unlock('firstWin')}
 const pct=(a,b)=>b?Math.round(a/b*100):0;
 const ACH=['firstWin','streak10','continent','daily','daily3','q100'];
 Object.assign(I18N.ar,{ach_title:'الإنجازات',ach_firstWin:'أول انتصار',ach_streak10:'١٠ إجابات صح ورا بعض',ach_continent:'سيطرة على قارة',ach_daily:'لعبت تحدي اليوم',ach_daily3:'٣ أيام تحدي متتالية',ach_q100:'١٠٠ سؤال',ach_new:'إنجاز جديد'});
@@ -518,15 +547,21 @@ function unlock(id){try{const s=getStats();s.ach=s.ach||{};if(s.ach[id])return;s
 function chkContinent(){try{if(!S||S.g!==gen)return;const me=seats.findIndex(x=>x.uid===myUid);if(me<0)return;const by={};REG.forEach((r,i)=>{if(S.owner[i]===me){(by[r.cont]=by[r.cont]||[]).push(i)}});for(const c in by){const all=[];REG.forEach((r,i)=>{if(r.cont===c)all.push(i)});if(all.length>=2&&all.every(i=>S.owner[i]===me)){unlock('continent');return}}}catch(e){}}
 function statsHTML(){
   const s=getStats();
-  const cats=Object.keys(s.cat).filter(c=>s.cat[c][1]>0);
+  const none='\u2014';
+  const cats=Object.keys(s.cat).filter(c=>s.cat[c]&&s.cat[c][1]>0);
   const rows=cats.map(c=>{const p=pct(s.cat[c][0],s.cat[c][1]);return `<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>${CATI[c]||''} ${t('cats')[c]||c}</span><b>${p}% <small style="opacity:.7">(${s.cat[c][0]}/${s.cat[c][1]})</small></b></div><div class="tbar"><i style="width:${p}%;background:${CATC[c]||'#e0b04a'}"></i></div></div>`}).join('');
-  return `${s.q||s.games?`<div class="card"><div class="bar"><span>${t('m8_games')}</span><b>${s.games}</b></div><div class="bar"><span>${t('m8_wins')}</span><b>${s.wins} (${pct(s.wins,s.games)}%)</b></div><div class="bar"><span>${t('m8_acc')}</span><b>${pct(s.right,s.q)}% (${s.right}/${s.q})</b></div><div class="bar"><span>${t('m8_best')}</span><b>${s.best}</b></div></div>${rows?`<div class="card"><div style="font-weight:700">${t('m8_cat')}</div>${rows}</div>`:''}<div class="card"><div style="font-weight:700">${t('ach_title')}</div><div class="achg">${ACH.map(a=>`<div class="ach ${(s.ach&&s.ach[a])?'got':''}"><span>${(s.ach&&s.ach[a])?'🏅':'🔒'}</span>${t('ach_'+a)}</div>`).join('')}</div></div>`:`<div class="card">${t('m8_none')}</div>`}`;
+  let strong=null;
+  for(const c of cats){const [r,n]=s.cat[c];if(n<3)continue;const p=r/n;if(!strong||p>strong.p||(p===strong.p&&n>strong.n))strong={c,p,n,r}}
+  const strongTxt=strong?`${CATI[strong.c]||''} ${t('cats')[strong.c]||strong.c} \u00b7 ${pct(strong.r,strong.n)}%`:'';
+  const row=(k,v)=>`<div class="bar"><span>${t(k)}</span><b>${v||none}</b></div>`;
+  const card=`<div class="card">${row('m8_games',s.games?String(s.games):'')}${row('m8_wins',s.games?s.wins+' ('+pct(s.wins,s.games)+'%)':'')}${row('m8_acc',s.q?pct(s.right,s.q)+'% ('+s.right+'/'+s.q+')':'')}${row('m8_ws',s.games?String(s.ws||0):'')}${row('m8_wbest',s.games?String(s.wbest||0):'')}${row('m8_strong',strongTxt)}${row('m8_best',s.best?String(s.best):'')}</div>`;
+  return `${card}${rows?`<div class="card"><div style="font-weight:700">${t('m8_cat')}</div>${rows}</div>`:''}<div class="card"><div style="font-weight:700">${t('ach_title')}</div><div class="achg">${ACH.map(a=>`<div class="ach ${(s.ach&&s.ach[a])?'got':''}"><span>${(s.ach&&s.ach[a])?'\ud83c\udfc5':'\ud83d\udd12'}</span>${t('ach_'+a)}</div>`).join('')}</div></div>${(s.q||s.games)?'':`<div class="card">${t('m8_none')}</div>`}`;
 }
 function statsScreen(){
   document.body.classList.remove('ingame');gen++;
   const acc=window.MWAuth?MWAuth.acct():null;
-  $.innerHTML=`<h1>${t('m8_stats')}</h1><div class="cat" style="text-align:center;margin:-8px 0 8px">${acc?'👤 ':'📱 '}${t(acc?'au_statsAcc':'au_statsGuest')}</div>${statsHTML()}<button id="sb">${t('m8_back')}</button><button class="sec" id="sr">${t('m8_reset')}</button>`;
-  document.getElementById('sb').onclick=()=>menu();
+  $.innerHTML=`${backHTML()}<h1>${t('m8_stats')}</h1><div class="cat" style="text-align:center;margin:-8px 0 8px">${acc?'👤 ':'📱 '}${t(acc?'au_statsAcc':'au_statsGuest')}</div>${statsHTML()}<button id="sb">${t('m8_back')}</button><button class="sec" id="sr">${t('m8_reset')}</button>`;
+  wireBack(menu);document.getElementById('sb').onclick=()=>menu();
   document.getElementById('sr').onclick=()=>{if(confirm(t('m8_sure'))){resetStats();statsScreen()}};
 }
 const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -540,8 +575,8 @@ function dailyQs(k){
 }
 function dailyResult(d){
   const k=d.date,txt=`${t('title')} 📅 ${k}\n${d.score}/${DAILY_N} ${d.marks.map(m=>m?'🟩':'🟥').join('')}\nhttps://m220-usama.github.io/waaywar/`;
-  $.innerHTML=`<h1>📅 ${t('m8_dTitle')}</h1><div class="card" style="text-align:center"><div style="font-size:40px">${d.score>=8?'🏆':d.score>=5?'👏':'💪'}</div><h2>${t('m8_score')}: ${d.score}/${DAILY_N}</h2><div style="font-size:22px;letter-spacing:2px">${d.marks.map(m=>m?'🟩':'🟥').join('')}</div><p>🔥 ${d.streak} ${t('m8_streak')}</p></div><button id="sh">${t('m8_share')}</button><button class="sec" id="db">${t('m8_back')}</button>`;
-  document.getElementById('db').onclick=()=>menu();
+  $.innerHTML=`${backHTML()}<h1>📅 ${t('m8_dTitle')}</h1><div class="card" style="text-align:center"><div style="font-size:40px">${d.score>=8?'🏆':d.score>=5?'👏':'💪'}</div><h2>${t('m8_score')}: ${d.score}/${DAILY_N}</h2><div style="font-size:22px;letter-spacing:2px">${d.marks.map(m=>m?'🟩':'🟥').join('')}</div><p>🔥 ${d.streak} ${t('m8_streak')}</p></div><button id="sh">${t('m8_share')}</button><button class="sec" id="db">${t('m8_back')}</button>`;
+  wireBack(menu);document.getElementById('db').onclick=()=>menu();
   document.getElementById('sh').onclick=async()=>{try{if(navigator.share){await navigator.share({text:txt});return}}catch(e){}try{await navigator.clipboard.writeText(txt);document.getElementById('sh').textContent=t('m8_copied')}catch(e){prompt('',txt)}};
 }
 async function dailyPlay(){
@@ -549,8 +584,8 @@ async function dailyPlay(){
   document.body.classList.remove('ingame');gen++;const G=gen;PV=null;NET=null;const k=dayKey(),st=getStats();
   if(st.daily&&st.daily.date===k){$.innerHTML='';dailyResult(st.daily);return}
   const qs=dailyQs(k),marks=[];let score=0;
-  $.innerHTML=`<h1>📅 ${t('m8_dTitle')}</h1><div class="card" id="dp" style="text-align:center"></div><div id="ex"></div><button class="sec" id="db">${t('m8_back')}</button>`;
-  document.getElementById('db').onclick=()=>{gen++;menu()};
+  $.innerHTML=`${backHTML()}<h1>📅 ${t('m8_dTitle')}</h1><div class="card" id="dp" style="text-align:center"></div><div id="ex"></div><button class="sec" id="db">${t('m8_back')}</button>`;
+  const dq=()=>{gen++;menu()};wireBack(dq);document.getElementById('db').onclick=dq;
   try{
     for(let i=0;i<qs.length;i++){
       document.getElementById('dp').textContent=`${t('m8_q')} ${i+1}/${DAILY_N}  ·  ${score}`;
@@ -572,6 +607,50 @@ async function dailyPlay(){
 Object.assign(I18N.ar,{m9_theme:'المظهر',m9_night:'أطلس',m9_sand:'رملي',m9_green:'أخضر',m9_cb:'ألوان الخريطة لعمى الألوان'});
 Object.assign(I18N.en,{m9_theme:'Theme',m9_night:'Atlas',m9_sand:'Sand',m9_green:'Green',m9_cb:'Colour-blind map colours'});
 const THEMES=['night','sand','green'],THCOL={night:'#1b2a49',sand:'#f3e7d3',green:'#0f2a22'};
+// ---- quick training (v2): solo rapid fire, no map, no turn waiting ----
+Object.assign(I18N.ar,{tr_btn:'\u26a1 تدريب سريع',tr_title:'\u26a1 تدريب سريع',tr_n:'سؤال',tr_score:'النتيجة',tr_done:'خلصت التدريب',tr_again:'تدريب تاني',tr_sum:'جاوبت صح',tr_best:'أطول سلسلة صح',tr_hint:'١٥ سؤال بسرعة، من غير خريطة ولا انتظار'});
+Object.assign(I18N.en,{tr_btn:'\u26a1 Quick training',tr_title:'\u26a1 Quick training',tr_n:'Question',tr_score:'Score',tr_done:'Training done',tr_again:'Train again',tr_sum:'Correct',tr_best:'Best run',tr_hint:'15 questions, fast, no map and no waiting'});
+const TRN=15;
+let TR=null;
+function trainScreen(){
+  gen++;NET=null;PV=null;FXL=[];QCARD=null;
+  document.body.classList.remove('ingame');
+  const G=gen;
+  TR={i:0,ok:0,run:0,best:0,n:TRN};
+  $.innerHTML=`${backHTML()}<h1>${t('tr_title')}</h1><div class="card"><div class="bar"><span>${t('tr_n')} <b id="tri">1</b>/${TRN}</span><span>${t('tr_score')} <b id="trs">0</b></span><span>\ud83d\udd25 <b id="trk">0</b></span></div><div class="cat" style="margin-top:6px">${t('tr_hint')}</div></div><div id="trq"></div>`;
+  wireBack(()=>{gen++;menu()});
+  trainQ(G);
+}
+function trainQ(G){
+  if(G!==gen||!TR)return;
+  if(TR.i>=TR.n)return trainDone(G);
+  const q=pickQ(null);if(!q)return trainDone(G);
+  const box=document.getElementById('trq');if(!box)return;
+  box.innerHTML=`<div class="card qcard" style="--cc:${CATC[q.category]||'#e0b04a'}"><div class="cat">${CATI[q.category]||''} ${t('cats')[q.category]||''}</div><p>${esc(q.q)}</p>${q.img&&/^(data:image\/|https:\/\/flagcdn\.com\/)/.test(q.img)?`<img class="flagimg" src="${q.img}" alt="">`:''}${q.options.map((o,i)=>`<button class="opt" data-o="${i}"><span class="lt">${LET[lang][i]}</span><span class="tx">${esc(o)}</span></button>`).join('')}</div>`;
+  const card=box.querySelector('.qcard'),all=box.querySelectorAll('.opt');
+  all.forEach(b=>b.onclick=()=>{
+    if(G!==gen||!TR)return;
+    const i=+b.dataset.o,ok=i===q.answer;
+    all.forEach(x=>x.disabled=true);
+    if(!ok)b.classList.add('wrong');
+    all[q.answer].classList.add('right');
+    SND(ok?'right':'wrong');
+    if(!ok){const why=q.why||q.exp||q.explain;const d=document.createElement('div');d.className='ansline';d.textContent='\u2714 '+t('ansWas')+' '+q.options[q.answer]+(why?' \u2014 '+why:'');card.appendChild(d)}
+    rec(q.category,ok);
+    TR.i++;if(ok){TR.ok++;TR.run++;if(TR.run>TR.best)TR.best=TR.run}else TR.run=0;
+    const si=document.getElementById('tri'),ss=document.getElementById('trs'),sk=document.getElementById('trk');
+    if(si)si.textContent=Math.min(TR.i+1,TR.n);if(ss)ss.textContent=TR.ok;if(sk)sk.textContent=TR.run;
+    setTimeout(()=>trainQ(G),ok?450:1100);
+  });
+}
+function trainDone(G){
+  if(G!==gen||!TR)return;
+  const pc=TR.n?Math.round(TR.ok/TR.n*100):0;
+  $.innerHTML=`${backHTML()}<h1>${t('tr_done')}</h1><div class="card" style="text-align:center"><div style="font-size:42px">${pc>=80?'\ud83c\udfc6':pc>=50?'\ud83d\udc4f':'\ud83d\udcaa'}</div><h2>${TR.ok}/${TR.n}</h2><div class="bar"><span>${t('tr_sum')}</span><b>${pc}%</b></div><div class="bar"><span>${t('tr_best')}</span><b>${TR.best}</b></div></div><button id="ta">${t('tr_again')}</button><button class="sec" id="tm">${t('mm')}</button>`;
+  wireBack(menu);
+  document.getElementById('ta').onclick=()=>trainScreen();
+  document.getElementById('tm').onclick=()=>{gen++;menu()};
+}
 function applyTheme(th){if(THEMES.indexOf(th)<0)th='night';document.body.classList.remove('th-sand','th-green');if(th!=='night')document.body.classList.add('th-'+th);const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',THCOL[th])}
 function setTheme(th){try{localStorage.setItem('wy_theme',th)}catch(e){}applyTheme(th)}
 function applyCb(){COLORS=((localStorage.getItem('wy_cb')==='1')?COLORS_CB:COLORS_N).slice();try{if(S&&S.g===gen)draw()}catch(e){}}
@@ -678,5 +757,15 @@ function showWhatsNew(){
 {let wn=0;const wi=setInterval(()=>{wn++;if(wn>200||localStorage.getItem('wy_wn')==='welcome1'||document.getElementById('mwwn')){clearInterval(wi);return}showWhatsNew()},2000)}
 
 function onLeft(nm){if(!S||S.g!==gen)return;S.msg=t('leftBot')+' '+nm;draw()}
-window.MW={$,t,esc,bq,menu,statsHTML,statsScreen,resetStats,hostGame,clientGame,onState,onTurn,leaveGame,setLang,getLang:()=>lang,getCfg:()=>cfg,isActive:()=>!!S&&S.g===gen&&!!NET,snap:()=>LASTSNAP,isFinal:()=>!!(S&&S.final),onLeft,showFinal,republish};
+// ---- back arrow (v2): one visible control on every game screen ----
+Object.assign(I18N.ar,{bkA:'رجوع',ansWas:'الإجابة الصح:',roundEnd:'انتهت الجولة'});Object.assign(I18N.en,{bkA:'Back',ansWas:'Correct answer:',roundEnd:'Round over'});
+const BACKF={fn:null};
+let ROOMSEEN=0;
+(function(){const st=document.createElement('style');st.textContent='.tback{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0 12px;border-radius:12px;font-size:20px;line-height:1;margin:0}.tback:active{transform:translateY(3px);box-shadow:0 0 0 var(--secC)}.toprow{display:flex;justify-content:flex-start;margin:0 0 6px} .flash{fill:#ffe27a;stroke:#fff;stroke-width:.35;opacity:0;pointer-events:none;animation:flash .9s ease-out both} .flash.red{fill:#ff6b5a}@keyframes flash{0%{opacity:.9}55%{opacity:.35}100%{opacity:0}} .pill.bump{animation:bump .55s ease-out}@keyframes bump{0%{transform:scale(1)}38%{transform:scale(1.16)}100%{transform:scale(1)}} .pill.lead{box-shadow:0 0 0 2px #ffe27a,0 2px 10px #0006} .rpill{flex:none;font-weight:800;font-size:12px;padding:4px 9px;border-radius:10px;background:#ffe27a22;border:1px solid #ffe27a88;color:#ffe9b0} .qcard.bad{animation:shake .34s ease-in-out;box-shadow:0 0 0 2px #c0392b99,0 8px 24px var(--shadow)} .opt.right{animation:pop .34s ease-out}@keyframes pop{0%{transform:scale(.95)}55%{transform:scale(1.05)}100%{transform:none}} body.myturn .bphase{position:relative} body.myturn .bphase::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--acc),0 0 16px var(--acc);opacity:.2;pointer-events:none;animation:turnGlow 1.25s ease-in-out infinite alternate}@keyframes turnGlow{to{opacity:.95}} .rbeat{position:fixed;top:36%;left:0;right:0;margin:auto;width:max-content;max-width:86vw;padding:14px 22px;border-radius:16px;background:#0d1a2fdd;color:#ffe9b0;font-weight:800;font-size:20px;text-align:center;z-index:65;pointer-events:none;animation:rbeat 1.15s ease-out both}@keyframes rbeat{0%{transform:scale(.82);opacity:0}16%{transform:scale(1);opacity:1}78%{opacity:1}100%{transform:scale(1.05);opacity:0}} .finalcard{animation:finalin .5s cubic-bezier(.2,1.2,.4,1) both}@keyframes finalin{0%{transform:scale(.9) translateY(10px);opacity:0}100%{transform:none;opacity:1}} @media (prefers-reduced-motion: reduce){.flash,.pill.bump,.qcard,.qcard.bad,.opt,.opt.right,.ansline,.ring,.pt,.plus,.atk,.shk,.rbeat,.finalcard{animation:none!important}body.myturn .bphase::after{animation:none!important;opacity:.8}}.ansline{margin:10px 0 2px;padding:9px 11px;border-radius:10px;background:#2e8b5722;border:1px solid #2e8b5766;font-weight:700;font-size:14px;line-height:1.4;animation:ansin .25s ease-out}@keyframes ansin{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}';document.head.appendChild(st)})();
+function backHTML(){return `<button class="tback" id="tbk" type="button" aria-label="${esc(t('bkA'))}" title="${esc(t('bkA'))}"><span aria-hidden="true">${lang==='ar'?'\u2192':'\u2190'}</span></button>`}
+function wireBack(fn){BACKF.fn=fn||null;const b=document.getElementById('tbk');if(b)b.onclick=e=>{e.preventDefault();e.stopPropagation();if(BACKF.fn)BACKF.fn()}}
+function backNow(){if(BACKF.fn)return BACKF.fn();return false}
+// Android hardware back does exactly what the arrow does; with no handler it leaves the app as before.
+try{const C=window.Capacitor;if(C&&C.App&&C.App.addListener)C.App.addListener('backButton',()=>{if(!backNow()){try{C.App.exitApp()}catch(e){}}})}catch(e){}
+window.MW={$,t,esc,bq,menu,backHTML,wireBack,recGame,rec,getStats,ask,pickQ,statsHTML,statsScreen,resetStats,hostGame,clientGame,onState,onTurn,leaveGame,setLang,getLang:()=>lang,getCfg:()=>cfg,isActive:()=>!!S&&S.g===gen&&!!NET,snap:()=>LASTSNAP,isFinal:()=>!!(S&&S.final),onLeft,showFinal,republish};
 if(window.MWAuth&&MWAuth.boot)MWAuth.boot();else menu();
