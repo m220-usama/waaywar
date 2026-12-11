@@ -87,10 +87,17 @@ I18N.ar.leftBot="خرج وبوت بيلعب مكانه:";I18N.en.leftBot="left, 
 (function(){window.MWL=0;const DL=['data/flags.js','data/flags2.js','data/q_batch1.js','data/q_batch2.js','data/q_batch3.js','data/q_batch4.js','data/q_diff.js','data/q_edit.js'];window.MWEXP=DL.length;DL.forEach(u=>{const f=document.createElement('script');f.src=u;f.onload=f.onerror=()=>{window.MWL++;if(window.MWL>=window.MWEXP){try{if(document.getElementById('go'))menu()}catch(e){}}};document.head.appendChild(f)});
 const st=document.createElement('style');st.textContent='.tbar{height:6px;border-radius:3px;background:var(--mapB);margin:8px 0;overflow:hidden}.tbar i{display:block;height:100%;width:100%;background:var(--acc);transition:width .1s linear}.tbar i.low{background:#c0392b}.tnum{font-size:13px;opacity:.8;text-align:end}.flagemo{font-size:64px;text-align:center;margin:8px 0}.flagimg{display:block;margin:8px auto;width:192px;max-width:70%;height:auto;border:1px solid #fff3;border-radius:4px}';document.head.appendChild(st)})();
 const WAR_ROUNDS=12,BONUS=2,LEVELS={easy:.4,medium:.6,hard:.8},QLVL={easy:1,medium:2,hard:3};
-const COLORS_N=['#2e8b57','#c0392b','#2980b9','#d68910'],COLORS_CB=['#0072b2','#d55e00','#009e73','#cc79a7'];
+const COLORS_N=['#8f3a24','#2f4e73','#46682c','#7a4f0e'],COLORS_CB=['#0072b2','#d55e00','#009e73','#cc79a7'];
 let COLORS=COLORS_N.slice();
 const CONT_BASE={as:['#b5694a','#a05a3e'],af:['#c9a227','#b38f1f'],na:['#4a8fb3','#3d7a9a'],sa:['#6a994e','#5a8541'],eu:['#8e6bbf','#7a59a8'],oc:['#2a9d8f','#228b7e'],an:['#9fb4c7','#8aa0b5']};
 const REG=WORLD.regions,N=REG.length,IDX={};REG.forEach((r,i)=>IDX[r.id]=i);
+const LANDPATH=REG.map(r=>r.path).join('');
+// owner colour is a wash over the parchment: blend it once, in code, so two
+// regions that overlap never stack their tints into a third colour
+const PARCH=[0xe9,0xda,0xb8],WASH_C={};
+function washOf(hex){let c=WASH_C[hex];if(c)return c;const v=parseInt(hex.slice(1),16),
+  r=v>>16&255,g=v>>8&255,b=v&255,m=(a,p)=>Math.round(a*.7+p*.3);
+  c=WASH_C[hex]='rgb('+m(r,PARCH[0])+','+m(g,PARCH[1])+','+m(b,PARCH[2])+')';return c}
 const ADJ=REG.map(r=>r.adj.map(a=>IDX[a]));
 const contShade={};REG.forEach((r,i)=>{contShade[r.cont]=(contShade[r.cont]||0);r.shade=contShade[r.cont]++%2});
 const CONT_IDS={};REG.forEach((r,i)=>(CONT_IDS[r.cont]=CONT_IDS[r.cont]||[]).push(i));
@@ -135,9 +142,8 @@ function pickQ(lv,cat){if(cat==='flags'){const fq=flagQ();if(fq)return fq}
 let HERO_SVG=''
 const RELIEF='<image class="rl" href="data/world-relief.webp" x="0" y="0" width="'+WORLD.w+'" height="'+WORLD.h+'" preserveAspectRatio="none"/>';
 function heroHTML(){
-  if(!HERO_SVG&&window.WORLD){const own={usa:'#c8321f',brazil:'#2e6fb5',europe_e:'#c8321f',mideast:'#2e6fb5'};
-    HERO_SVG='<svg class="hm" viewBox="0 12 360 150" aria-hidden="true">'+RELIEF+WORLD.regions.filter(r=>r.id!=='antarctica').map(r=>'<path fill="'+(own[r.id]||'none')+'" d="'+r.path+'"/>').join('')+'</svg>'}
-  return '<div class="hero">'+HERO_SVG+'<div class="plate">'+esc(t('title'))+'</div><svg class="cmp" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#fff8e6" stroke="#1b1209" stroke-width="2.5"/><path d="M24 4 L28 24 L24 44 L20 24Z" fill="#c8321f" stroke="#1b1209" stroke-width="1.5"/><path d="M4 24 L24 20 L44 24 L24 28Z" fill="#1b1209"/><circle cx="24" cy="24" r="3" fill="#f2b632" stroke="#1b1209"/></svg><div class="tag">WAAY WAR</div></div>'}
+  return '<div class="hero"><div class="plate">'+esc(t('title'))+'</div><svg class="cmp" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#fff8e6" stroke="#1b1209" stroke-width="2.5"/><path d="M24 4 L28 24 L24 44 L20 24Z" fill="#c8321f" stroke="#1b1209" stroke-width="1.5"/><path d="M4 24 L24 20 L44 24 L24 28Z" fill="#1b1209"/><circle cx="24" cy="24" r="3" fill="#f2b632" stroke="#1b1209"/></svg><div class="tag">WAAY WAR</div></div>';
+}
 function menu(){
   gen++;QCARD=null;PV=null;FXL=[];NET=null;busy=false;pending=null;myUid='me';document.body.classList.remove('ingame','myturn');try{window.MWSound&&MWSound.mood('calm')}catch(e){}lang=localStorage.getItem('wy_lang')||'ar';setLang(lang);if(window.MWOnline&&MWOnline.close)MWOnline.close();
   const b=n=>`<button class="${cfg.bots===n?'on':'sec'}" data-b="${n}">${n}</button>`;
@@ -172,11 +178,40 @@ function start(){
   loop();
 }
 // ---- drawing ----
-function fillOf(i){const o=S.owner[i];return o>=0?COLORS[o]:'none'}
+function fillOf(i){const o=S.owner[i];return o>=0?COLORS[o]:'#e8d9b6'}
+// a five-point engraved star, used to mark a capital
+function star(cx,cy,r){let d='';for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,rr=k%2?r*.45:r;d+=(k?'L':'M')+(cx+Math.cos(a)*rr).toFixed(2)+','+(cy+Math.sin(a)*rr).toFixed(2)}return d+'Z'}
 let lastPub='';
 function pushState(){const snap={owner:S.owner,hp:S.hp,cap:S.cap,round:S.round,phase:S.phase,msg:S.msg||'',final:!!S.final,ln:S.ln||null,hll:S.hll||null};const j=JSON.stringify(snap);if(j===lastPub)return;lastPub=j;try{NET.publish(snap)}catch(e){}}
 // The host publishes the same state again after a dropped connection, so the others resync.
 function republish(){if(!S)return;lastPub='';pushState()}
+
+// ---- vintage map layer (v2.1): sea, graticule, rhumb lines, compass rose and a double rule.
+// Built once and re-attached on every redraw, so the engraving never costs anything per turn.
+let DECO=null;
+function buildDeco(){
+  const W=WORLD.w,H=WORLD.h;
+  let g='';
+  for(let i=1;i<12;i++)g+=`<line class="gr" x1="${(i*W/12).toFixed(2)}" y1="0" x2="${(i*W/12).toFixed(2)}" y2="${H}"/>`;
+  for(let j=1;j<6;j++)g+=`<line class="gr" x1="0" y1="${(j*H/6).toFixed(2)}" x2="${W}" y2="${(j*H/6).toFixed(2)}"/>`;
+  // rhumb lines from the compass
+  const cx=95,cy=140;
+  for(let k=0;k<16;k++){const a=k*Math.PI/8,dx=Math.cos(a)*420,dy=Math.sin(a)*420;
+    g+=`<line class="rh" x1="${cx}" y1="${cy}" x2="${(cx+dx).toFixed(1)}" y2="${(cy+dy).toFixed(1)}"/>`}
+  // compass rose: eight points, long and short
+  let r='';
+  for(let k=0;k<8;k++){
+    const a=k*Math.PI/4,len=k%2?9:15,wid=k%2?2.1:3.2;
+    const px=cx+Math.cos(a)*len,py=cy+Math.sin(a)*len;
+    const lx=cx+Math.cos(a+Math.PI/2)*wid,ly=cy+Math.sin(a+Math.PI/2)*wid;
+    const rx=cx+Math.cos(a-Math.PI/2)*wid,ry=cy+Math.sin(a-Math.PI/2)*wid;
+    r+=`<path class="roset" d="M${cx},${cy}L${lx.toFixed(1)},${ly.toFixed(1)}L${px.toFixed(1)},${py.toFixed(1)}L${rx.toFixed(1)},${ry.toFixed(1)}Z"/>`;
+  }
+  g+=`<g>${r}<circle class="rose" cx="${cx}" cy="${cy}" r="17.5"/><circle class="rose" cx="${cx}" cy="${cy}" r="19.6"/><circle class="rosef" cx="${cx}" cy="${cy}" r="1.6"/></g>`;
+  // double rule inside the frame
+  g+=`<rect class="fr1" x="1.1" y="1.1" width="${W-2.2}" height="${H-2.2}"/><rect class="fr2" x="2.6" y="2.6" width="${W-5.2}" height="${H-5.2}"/>`;
+  return `<svg class="deco" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><radialGradient id="wysea" cx="50%" cy="45%" r="72%"><stop offset="0" stop-color="#d8ddd0"/><stop offset=".6" stop-color="#bcc9be"/><stop offset="1" stop-color="#a4b5ad"/></radialGradient><pattern id="wyhatch" width="9" height="5.4" patternUnits="userSpaceOnUse"><line x1="0" y1="2.7" x2="9" y2="2.7" stroke="#55654c" stroke-width=".26"/></pattern></defs><rect class="sea" width="${W}" height="${H}"/><rect class="hatch" width="${W}" height="${H}"/>${g}</svg>`;
+}
 function draw(extra='',onPick=null){
   if(!S||S.g!==gen)return;
   if(NET&&NET.host)pushState();
@@ -203,10 +238,13 @@ function draw(extra='',onPick=null){
   }
   const old=document.querySelector('.mapwrap'),sl=old?old.scrollLeft:null;
   const sel=S.ok||[];
-  const base=REG.map((r,i)=>sel.includes(i)?'':`<path d="${r.path}" fill="${fillOf(i)}" stroke="${fillOf(i)}"/>`).join('');
-  const pick=i=>S.owner[i]>=0?`fill="${COLORS[S.owner[i]]}"`:'fill="#f2b632" fill-opacity=".45"';
+  // land is parchment; an owner is a wash of colour over it, never a flat fill
+  const wash=REG.map((r,i)=>S.owner[i]>=0&&!sel.includes(i)?`<path d="${r.path}" fill="${washOf(COLORS[S.owner[i]])}"/>`:'').join('');
+  const ownEdge=REG.map((r,i)=>S.owner[i]>=0?`<path class="ownedge" d="${r.path}"/>`:'').join('');
+  const pick=i=>S.owner[i]>=0?`fill="${washOf(COLORS[S.owner[i]])}"`:'fill="#c99a2e" fill-opacity=".45"';
   const top=sel.map(i=>`<path class="sel" data-i="${i}" d="${REG[i].path}" ${pick(i)}/><circle class="hit" data-i="${i}" cx="${REG[i].cx}" cy="${REG[i].cy}" r="5"/>`).join('');
-  const labels=REG.map((r,i)=>`<text class="lbl" x="${r.cx}" y="${r.cy}">${S.cap[i]?'🏰':''}${rs(i)}${S.hp[i]>1?' ♥♥':''}</text>`).join('');
+  const caps=REG.map((r,i)=>S.cap[i]?`<path class="capmark" d="${star(r.cx,r.cy-4,1.45)}"/>`:'').join('');
+  const labels=REG.map((r,i)=>`<text class="lbl" x="${r.cx}" y="${r.cy}">${rs(i)}${S.hp[i]>1?' ♥♥':''}</text>`).join('');
   // scores: the leader wears a crown, and a pill pops when its number goes up
   const scv=[...Array(S.np).keys()].map(p=>score(p));
   const prev=S.psc||[];
@@ -218,8 +256,10 @@ function draw(extra='',onPick=null){
   const rp=S.phase===3?`<span class="rpill">${t('round')} ${Math.min(S.round,WAR_ROUNDS)}/${WAR_ROUNDS}</span>`:'';
   document.body.classList.add('ingame');
   $.innerHTML=`<div class="board"><div class="bar bphase">${backHTML()}<b>${ph}</b><span class="zoom"><button class="sec" id="lv">${t('leave')}</button>${t('zoom')}<button class="sec" data-z="-1">−</button><button class="sec" data-z="1">+</button></span></div><div class="bar bscore">${rp}${sc}</div>
-  <div class="mapwrap" dir="ltr"><svg viewBox="0 0 ${WORLD.w} ${WORLD.h}" ${shk||''} style="width:${zoomPct}%">${RELIEF}${base}${top}${labels}${fxm}</svg></div><div class="chips bchips">${sel.length?sel.map(i=>`<button class="sec" data-i="${i}">${rn(i)}</button>`).join(''):''}</div><div class="msg bmsg">${esc(S.msg||'')}</div><div id="ex" class="bex">${extra}</div></div>`;
+  <div class="mapwrap" dir="ltr"><div class="mapbox" style="width:${zoomPct}%"><svg class="live" viewBox="0 0 ${WORLD.w} ${WORLD.h}" ${shk||''}><path class="coast" d="${LANDPATH}"/><path class="land" d="${LANDPATH}"/>${wash}${top}<path class="edge" d="${LANDPATH}"/>${ownEdge}${caps}${labels}${fxm}</svg></div></div><div class="chips bchips">${sel.length?sel.map(i=>`<button class="sec" data-i="${i}">${rn(i)}</button>`).join(''):''}</div><div class="msg bmsg">${esc(S.msg||'')}</div><div id="ex" class="bex">${extra}</div></div>`;
   if(QCARD&&!document.contains(QCARD)){const ex=document.getElementById('ex');if(ex)ex.appendChild(QCARD)}
+  const mb=document.querySelector('.mapbox');
+  if(mb){if(!DECO){const t=document.createElement('div');t.innerHTML=buildDeco();DECO=t.firstChild}if(DECO.parentNode!==mb)mb.insertBefore(DECO,mb.firstChild)}
   const w=document.querySelector('.mapwrap');
   w.scrollLeft=sl!==null?sl:Math.max(0,w.scrollWidth*.56-w.clientWidth/2);
   $.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{zoomPct=Math.max(100,Math.min(500,zoomPct+(+b.dataset.z)*80));draw(extra,onPick)});
@@ -761,7 +801,7 @@ function onLeft(nm){if(!S||S.g!==gen)return;S.msg=t('leftBot')+' '+nm;draw()}
 Object.assign(I18N.ar,{bkA:'رجوع',ansWas:'الإجابة الصح:',roundEnd:'انتهت الجولة'});Object.assign(I18N.en,{bkA:'Back',ansWas:'Correct answer:',roundEnd:'Round over'});
 const BACKF={fn:null};
 let ROOMSEEN=0;
-(function(){const st=document.createElement('style');st.textContent='.tback{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0 12px;border-radius:12px;font-size:20px;line-height:1;margin:0}.tback:active{transform:translateY(3px);box-shadow:0 0 0 var(--secC)}.toprow{display:flex;justify-content:flex-start;margin:0 0 6px} .flash{fill:#ffe27a;stroke:#fff;stroke-width:.35;opacity:0;pointer-events:none;animation:flash .9s ease-out both} .flash.red{fill:#ff6b5a}@keyframes flash{0%{opacity:.9}55%{opacity:.35}100%{opacity:0}} .pill.bump{animation:bump .55s ease-out}@keyframes bump{0%{transform:scale(1)}38%{transform:scale(1.16)}100%{transform:scale(1)}} .pill.lead{box-shadow:0 0 0 2px #ffe27a,0 2px 10px #0006} .rpill{flex:none;font-weight:800;font-size:12px;padding:4px 9px;border-radius:10px;background:#ffe27a22;border:1px solid #ffe27a88;color:#ffe9b0} .qcard.bad{animation:shake .34s ease-in-out;box-shadow:0 0 0 2px #c0392b99,0 8px 24px var(--shadow)} .opt.right{animation:pop .34s ease-out}@keyframes pop{0%{transform:scale(.95)}55%{transform:scale(1.05)}100%{transform:none}} body.myturn .bphase{position:relative} body.myturn .bphase::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--acc),0 0 16px var(--acc);opacity:.2;pointer-events:none;animation:turnGlow 1.25s ease-in-out infinite alternate}@keyframes turnGlow{to{opacity:.95}} .rbeat{position:fixed;top:36%;left:0;right:0;margin:auto;width:max-content;max-width:86vw;padding:14px 22px;border-radius:16px;background:#0d1a2fdd;color:#ffe9b0;font-weight:800;font-size:20px;text-align:center;z-index:65;pointer-events:none;animation:rbeat 1.15s ease-out both}@keyframes rbeat{0%{transform:scale(.82);opacity:0}16%{transform:scale(1);opacity:1}78%{opacity:1}100%{transform:scale(1.05);opacity:0}} .finalcard{animation:finalin .5s cubic-bezier(.2,1.2,.4,1) both}@keyframes finalin{0%{transform:scale(.9) translateY(10px);opacity:0}100%{transform:none;opacity:1}} @media (prefers-reduced-motion: reduce){.flash,.pill.bump,.qcard,.qcard.bad,.opt,.opt.right,.ansline,.ring,.pt,.plus,.atk,.shk,.rbeat,.finalcard{animation:none!important}body.myturn .bphase::after{animation:none!important;opacity:.8}}.ansline{margin:10px 0 2px;padding:9px 11px;border-radius:10px;background:#2e8b5722;border:1px solid #2e8b5766;font-weight:700;font-size:14px;line-height:1.4;animation:ansin .25s ease-out}@keyframes ansin{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}';document.head.appendChild(st)})();
+(function(){const st=document.createElement('style');st.textContent='.tback{flex:none;width:auto;display:inline-flex;align-items:center;justify-content:center;min-width:42px;height:42px;padding:0 12px;border-radius:12px;font-size:20px;line-height:1;margin:0}.tback:active{transform:translateY(3px);box-shadow:0 0 0 var(--secC)}.toprow{display:flex;justify-content:flex-start;margin:0 0 6px} .flash{fill:#ffe27a;stroke:#fff;stroke-width:.35;opacity:0;pointer-events:none;animation:flash .9s ease-out both} .flash.red{fill:#ff6b5a}@keyframes flash{0%{opacity:.9}55%{opacity:.35}100%{opacity:0}} .pill.bump{animation:bump .55s ease-out}@keyframes bump{0%{transform:scale(1)}38%{transform:scale(1.16)}100%{transform:scale(1)}} .pill.lead{box-shadow:0 0 0 2px #ffe27a,0 2px 10px #0006} .rpill{flex:none;font-weight:800;font-size:12px;padding:4px 9px;border-radius:10px;background:#ffe27a22;border:1px solid #ffe27a88;color:#ffe9b0} .qcard.bad{animation:shake .34s ease-in-out;box-shadow:0 0 0 2px #c0392b99,0 8px 24px var(--shadow)} .opt.right{animation:pop .34s ease-out}@keyframes pop{0%{transform:scale(.95)}55%{transform:scale(1.05)}100%{transform:none}} body.myturn .bphase{position:relative} body.myturn .bphase::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--acc),0 0 16px var(--acc);opacity:.2;pointer-events:none;animation:turnGlow 1.25s ease-in-out infinite alternate}@keyframes turnGlow{to{opacity:.95}} .rbeat{position:fixed;top:36%;left:0;right:0;margin:auto;width:max-content;max-width:86vw;padding:14px 22px;border-radius:16px;background:#0d1a2fdd;color:#ffe9b0;font-weight:800;font-size:20px;text-align:center;z-index:65;pointer-events:none;animation:rbeat 1.15s ease-out both}@keyframes rbeat{0%{transform:scale(.82);opacity:0}16%{transform:scale(1);opacity:1}78%{opacity:1}100%{transform:scale(1.05);opacity:0}} .finalcard{animation:finalin .5s cubic-bezier(.2,1.2,.4,1) both}@keyframes finalin{0%{transform:scale(.9) translateY(10px);opacity:0}100%{transform:none;opacity:1}} @media (prefers-reduced-motion: reduce){.flash,.pill.bump,.qcard,.qcard.bad,.opt,.opt.right,.ansline,.ring,.pt,.plus,.atk,.shk,.rbeat,.finalcard{animation:none!important}body.myturn .bphase::after{animation:none!important;opacity:.8}}.ansline{margin:10px 0 2px;padding:9px 11px;border-radius:10px;background:#2e8b5722;border:1px solid #2e8b5766;font-weight:700;font-size:14px;line-height:1.4;animation:ansin .25s ease-out}@keyframes ansin{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}';document.head.appendChild(st)})();
 function backHTML(){return `<button class="tback" id="tbk" type="button" aria-label="${esc(t('bkA'))}" title="${esc(t('bkA'))}"><span aria-hidden="true">${lang==='ar'?'\u2192':'\u2190'}</span></button>`}
 function wireBack(fn){BACKF.fn=fn||null;const b=document.getElementById('tbk');if(b)b.onclick=e=>{e.preventDefault();e.stopPropagation();if(BACKF.fn)BACKF.fn()}}
 function backNow(){if(BACKF.fn)return BACKF.fn();return false}
