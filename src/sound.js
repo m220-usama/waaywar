@@ -19,7 +19,8 @@ function ensure(){
   ctx=new AC();
   const comp=ctx.createDynamicsCompressor();an=ctx.createAnalyser();an.fftSize=1024;
   mg=ctx.createGain();sg=ctx.createGain();
-  mg.connect(comp);sg.connect(comp);comp.connect(an);an.connect(ctx.destination);
+  const shelf=ctx.createBiquadFilter();shelf.type='highshelf';shelf.frequency.value=6000;shelf.gain.value=-5;
+  mg.connect(shelf);sg.connect(shelf);shelf.connect(comp);comp.connect(an);an.connect(ctx.destination);
   const n=ctx.sampleRate*1,b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);
   for(let i=0;i<n;i++)d[i]=Math.random()*2-1;noiseBuf=b;
   const rl=Math.floor(ctx.sampleRate*2.6),ir=ctx.createBuffer(1,rl,ctx.sampleRate),id=ir.getChannelData(0);
@@ -29,17 +30,17 @@ function ensure(){
 }
 function tone(f,dur,o){
   o=o||{};const t=o.t||ctx.currentTime,osc=ctx.createOscillator(),g=ctx.createGain();
-  osc.type=o.type||'sine';osc.frequency.setValueAtTime(f,t);
+  osc.type=o.type||'sine';if(!o.lp&&(osc.type==='square'||osc.type==='sawtooth'))o.lp=2000;osc.frequency.setValueAtTime(f,t);
   if(o.to)osc.frequency.exponentialRampToValueAtTime(o.to,t+dur);
   if(o.det)osc.detune.value=o.det;
-  const v=o.v||.3,a=o.a||.005;
+  const v=o.v||.3,a=o.a||.012;
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
   if(o.lp){const fl=ctx.createBiquadFilter();fl.type='lowpass';fl.frequency.value=o.lp;osc.connect(fl);fl.connect(g)}else osc.connect(g);
   g.connect(o.d||sg);osc.start(t);osc.stop(t+dur+.05);
 }
 function noise(dur,o){
   o=o||{};const t=o.t||ctx.currentTime,s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
-  s.buffer=noiseBuf;f.type=o.type||'bandpass';f.frequency.setValueAtTime(o.f1||800,t);
+  s.buffer=noiseBuf;f.type=o.type||'bandpass';if(o.q)f.Q.value=o.q;f.frequency.setValueAtTime(o.f1||800,t);
   if(o.f2)f.frequency.exponentialRampToValueAtTime(o.f2,t+dur);
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(o.v||.3,t+(o.a||.01));g.gain.exponentialRampToValueAtTime(.0001,t+dur);
   s.connect(f);f.connect(g);g.connect(o.d||sg);s.start(t);s.stop(t+dur+.05);
@@ -49,19 +50,21 @@ const FX={
  sel(){tone(660,.09,{type:'sine',v:.28});tone(990,.12,{type:'sine',v:.18,t:ctx.currentTime+.05})},
  place(){tone(110,.35,{type:'sine',v:.5,to:55});noise(.2,{type:'lowpass',f1:600,f2:100,v:.3});[0,.12].forEach((d,i)=>tone(hz(60+i*7),.3,{type:'triangle',v:.2,t:ctx.currentTime+.1+d}))},
  claim(){[72,76,79].forEach((m,i)=>tone(hz(m),.25,{type:'triangle',v:.24,t:ctx.currentTime+i*.07}))},
- atk(){noise(.4,{type:'bandpass',f1:300,f2:3000,v:.3,a:.2});tone(180,.4,{type:'sawtooth',v:.1,to:420,lp:900})},
- hit(){noise(.25,{type:'lowpass',f1:1500,f2:150,v:.5});tone(90,.25,{type:'sine',v:.5,to:45})},
- cap(){noise(.3,{type:'lowpass',f1:1500,f2:150,v:.45});tone(90,.3,{type:'sine',v:.5,to:45});[67,71,74,79].forEach((m,i)=>tone(hz(m),.3,{type:'triangle',v:.22,t:ctx.currentTime+.18+i*.08}))},
+ atk(){noise(.4,{type:'bandpass',f1:300,f2:1200,q:1.6,v:.22,a:.2});tone(180,.4,{type:'triangle',v:.1,to:420,lp:1100})},
+ hit(){noise(.25,{type:'lowpass',f1:1100,f2:150,v:.5});tone(90,.25,{type:'sine',v:.5,to:45})},
+ cap(){noise(.3,{type:'lowpass',f1:1100,f2:150,v:.45});tone(90,.3,{type:'sine',v:.5,to:45});[67,71,74,79].forEach((m,i)=>tone(hz(m),.3,{type:'triangle',v:.22,t:ctx.currentTime+.18+i*.08}))},
  right(){tone(hz(76),.15,{type:'triangle',v:.3});tone(hz(83),.3,{type:'triangle',v:.3,t:ctx.currentTime+.12})},
- wrong(){tone(220,.35,{type:'sawtooth',v:.2,to:110,lp:700})},
- tick(){tone(1300,.04,{type:'square',v:.1,lp:3000})},
+ wrong(){tone(220,.35,{type:'triangle',v:.2,to:110,lp:800})},
+ tick(){tone(1200,.045,{type:'triangle',v:.085,lp:2200})},
  ping(){tone(hz(84),.2,{type:'sine',v:.3});tone(hz(88),.3,{type:'sine',v:.25,t:ctx.currentTime+.12})},
  win(){[60,64,67,72,67,72,76,79].forEach((m,i)=>{tone(hz(m),.35,{type:'triangle',v:.28,t:ctx.currentTime+i*.13});tone(hz(m-12),.35,{type:'sine',v:.2,t:ctx.currentTime+i*.13})})},
  lose(){[67,64,60,55].forEach((m,i)=>tone(hz(m),.5,{type:'triangle',v:.25,t:ctx.currentTime+i*.22,lp:1200}))},
- horn(){[45,45,52].forEach((m,i)=>tone(hz(m),1.1,{type:'sawtooth',v:.16,a:.12,lp:1200,t:ctx.currentTime+i*.02}));tone(hz(33),1.2,{type:'sine',v:.3,a:.1,to:30});noise(.5,{type:'lowpass',f1:900,f2:200,v:.12,a:.15})}
+ horn(){[45,45,52].forEach((m,i)=>tone(hz(m),1.1,{type:'triangle',v:.16,a:.12,lp:900,t:ctx.currentTime+i*.02}));tone(hz(33),1.2,{type:'sine',v:.3,a:.1,to:30});noise(.5,{type:'lowpass',f1:900,f2:200,v:.12,a:.15})}
 };
+let lastCue='',lastCueAt=0;
 function sfx(n){
   try{
+    const at=Date.now();if(n===lastCue&&at-lastCueAt<60)return;lastCue=n;lastCueAt=at;
     if(st.on&&navigator.vibrate&&st.fx&&(n==='click'||n==='cap'||n==='hit'))navigator.vibrate(n==='click'?8:30);
     if(!st.on||!ctx||ctx.state!=='running')return;
     const f=FX[n];if(f)f();
@@ -93,7 +96,7 @@ function drum(t,v,dur,rev){mtone(95,t,dur||.9,{type:'sine',v:v,to:36,a:.003,r:.3
 function doStep(t,s){
   const bar=Math.floor(s/16),sb=s%16,bi=bar%4,ch=CH[bi],b=60/BPM[mood],s16=b/4,bl=b*4;
   if(sb===0){
-    const lpA=mood==='calm'?380:mood==='war'?520:700,lpB=mood==='calm'?1500:mood==='war'?2000:2800;
+    const lpA=mood==='calm'?340:mood==='war'?460:600,lpB=mood==='calm'?1000:mood==='war'?1300:1700;
     ch.forEach(m=>{[-12,12].forEach(d=>mtone(hz(m),t,bl+.4,{type:'sawtooth',v:.026,a:mood==='final'?.5:1.2,r:1,lp:lpA,lpTo:lpB,det:d,rev:.7}))});
     mtone(hz(ROOT[bi]),t,bl,{type:'sine',v:.24,a:.25,r:.6});mtone(hz(ROOT[bi]+12),t,bl,{type:'triangle',v:.05,a:.5,r:.6});
     drum(t,mood==='calm'?.46:.6);
@@ -103,15 +106,15 @@ function doStep(t,s){
   if(mood==='calm'&&bar>=1&&sb%4===0){const q=sb/4;MEL[bi].forEach(([n,qq,l])=>{if(qq===q)mtone(hz(n),t,l*b+.3,{type:'sawtooth',v:.042,a:.25,r:.4,lp:1600,vib:5.2,rev:.7})})}
   if(mood!=='calm'){
     // low ostinato and rolling toms
-    if(sb%2===0)mtone(hz(ROOT[bi]+12),t,s16*1.8,{type:'sawtooth',v:mood==='final'?.075:.06,a:.004,r:.04,lp:mood==='final'?900:600});
-    if(mood==='final'&&sb%4===2)mtone(hz(ch[3]),t,s16*1.6,{type:'sawtooth',v:.03,lp:2400,a:.004,r:.05,rev:.4});
+    if(sb%2===0)mtone(hz(ROOT[bi]+12),t,s16*1.8,{type:'sawtooth',v:mood==='final'?.075:.06,a:.012,r:.05,lp:mood==='final'?700:520});
+    if(mood==='final'&&sb%4===2)mtone(hz(ch[3]),t,s16*1.6,{type:'sawtooth',v:.03,lp:1600,a:.012,r:.05,rev:.4});
     if(sb>=12&&sb%2===0&&(bar%2===1||mood==='final'))drum(t,.2+.03*(sb-12),.35,.3);
     if(mood==='final'&&sb%4===0&&sb>0)drum(t,.3,.4,.3);
     if(sb===0&&mood==='war'&&bi===0)mtone(hz(69),t,b*.9,{type:'sawtooth',v:.04,a:.01,r:.3,lp:3000,rev:.7});
-    if(sb%4===2)mnoise(t,.05,{type:'highpass',f:7000,v:mood==='final'?.035:.02});
+    if(sb%4===2)mnoise(t,.05,{type:'highpass',f:5200,v:mood==='final'?.028:.016});
   }
   // riser into the next round of chords
-  if(bi===3&&sb===8)mnoise(t,b*2,{type:'bandpass',f:500,fTo:5000,q:1.3,v:mood==='calm'?.1:.14,rise:true,rev:.4});
+  if(bi===3&&sb===8)mnoise(t,b*2,{type:'bandpass',f:500,fTo:3000,q:1.3,v:mood==='calm'?.1:.14,rise:true,rev:.4});
   if(bi===0&&sb===0&&bar>0)mtone(hz(69),t,b*.9,{type:'sawtooth',v:.04,a:.01,r:.3,lp:3000,rev:.7});
 }
 function sched(){
