@@ -228,6 +228,11 @@ Made with ❤️ by [@m220-usama](https://github.com/m220-usama)
 - To delete your account data, or for any question, open an issue: https://github.com/m220-usama/waaywar/issues
 
 
+## 🖼️ Credits | الشكر
+
+- **Hero map**: *Nova totius Terrarum Orbis geographica ac hydrographica tabula* by Hendrik Hondius, 1630 (public domain), from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Nova_totius_Terrarum_Orbis_geographica_ac_hydrographica_tabula_(Hendrik_Hondius)_balanced.jpg).
+- **Display font**: [Amiri](https://github.com/aliftype/amiri) by Khaled Hosny, SIL Open Font License 1.1, bold Arabic and Latin subsets served from `src/data/`.
+
 ## 📄 الترخيص | License
 
 الترخيص: [MIT](LICENSE)
