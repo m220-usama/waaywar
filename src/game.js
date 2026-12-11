@@ -165,6 +165,8 @@ function start(){
 function fillOf(i){const o=S.owner[i];return o>=0?COLORS[o]:'none'}
 let lastPub='';
 function pushState(){const snap={owner:S.owner,hp:S.hp,cap:S.cap,round:S.round,phase:S.phase,msg:S.msg||'',final:!!S.final,ln:S.ln||null,hll:S.hll||null};const j=JSON.stringify(snap);if(j===lastPub)return;lastPub=j;try{NET.publish(snap)}catch(e){}}
+// The host publishes the same state again after a dropped connection, so the others resync.
+function republish(){if(!S)return;lastPub='';pushState()}
 function draw(extra='',onPick=null){
   if(!S||S.g!==gen)return;
   if(NET&&NET.host)pushState();
@@ -665,5 +667,5 @@ function showWhatsNew(){
 {let wn=0;const wi=setInterval(()=>{wn++;if(wn>200||localStorage.getItem('wy_wn')==='welcome1'||document.getElementById('mwwn')){clearInterval(wi);return}showWhatsNew()},2000)}
 
 function onLeft(nm){if(!S||S.g!==gen)return;S.msg=t('leftBot')+' '+nm;draw()}
-window.MW={$,t,esc,bq,menu,statsHTML,statsScreen,resetStats,hostGame,clientGame,onState,onTurn,leaveGame,setLang,getLang:()=>lang,getCfg:()=>cfg,isActive:()=>!!S&&S.g===gen&&!!NET,snap:()=>LASTSNAP,isFinal:()=>!!(S&&S.final),onLeft,showFinal};
+window.MW={$,t,esc,bq,menu,statsHTML,statsScreen,resetStats,hostGame,clientGame,onState,onTurn,leaveGame,setLang,getLang:()=>lang,getCfg:()=>cfg,isActive:()=>!!S&&S.g===gen&&!!NET,snap:()=>LASTSNAP,isFinal:()=>!!(S&&S.final),onLeft,showFinal,republish};
 if(window.MWAuth&&MWAuth.boot)MWAuth.boot();else menu();
